@@ -3,6 +3,7 @@ import { CheckCircle2, Download, Dices, Image as ImageIcon, RefreshCw, Server, U
 import type { AspectRatio, ComfyBridgeConfig, MediaAsset } from '../types/studio';
 import { generateComfyImage, getComfyStatus, type ComfyStatus } from '../utils/comfyClient';
 import { useDesktopRuntime } from '../hooks/useDesktopRuntime';
+import { saveMediaToDisk } from '../utils/mediaDownload';
 
 interface ComfyUIStudioProps {
   bridgeConfig: ComfyBridgeConfig;
@@ -421,9 +422,21 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
                 <p className="mt-0.5 text-xs text-[#9CA6B4]">{latestImages.length ? latestImages.length + ' ComfyUI image(s)' : 'Your generated image appears here'}</p>
               </div>
               {activeImage && (
-                <a href={activeImage} download="kalanode-comfyui.png" className="inline-flex items-center gap-2 rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-2 text-xs text-[#F2F4F7] hover:border-[#E59A2B]">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const savedPath = await saveMediaToDisk(activeImage, 'kalanode-comfyui-' + Date.now() + '.png');
+                      setStage(savedPath ? 'Saved to ' + savedPath : 'Download canceled.');
+                    } catch (error) {
+                      setConnectionError(error instanceof Error ? error.message : 'Could not download image.');
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-2 text-xs text-[#F2F4F7] hover:border-[#E59A2B] cursor-pointer"
+                >
                   <Download className="h-3.5 w-3.5" /> Download PNG
-                </a>
+                </button>
+              )}
               )}
             </div>
             <div className="flex min-h-[460px] items-center justify-center bg-[#0B0D11] p-5">
