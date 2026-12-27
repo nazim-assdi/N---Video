@@ -78,8 +78,7 @@ export function buildWanVideoWorkflow(options: WanVideoWorkflowOptions): Record<
       inputs: {
         video: ['10', 0],
         filename_prefix: 'KalaNode/Wan21',
-        format: 'auto',
-        codec: 'auto',
+        format: { format: 'mp4', codec: { codec: 'h264' } },
       },
     },
   };
