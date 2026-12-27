@@ -179,7 +179,7 @@ export default function App() {
             onClick={() => setView('workflows')}
             className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-[#F2F4F7] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <img src="/pwa-512x512.png" alt="" className="h-8 w-8 object-contain" />
+            <img src="/icon.svg" alt="" className="h-8 w-8 object-contain" />
             <span>KalaNode</span>
           </button>
 
