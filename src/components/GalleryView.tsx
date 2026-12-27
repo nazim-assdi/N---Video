@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Download, Film, Search, Trash2, X } from 'lucide-react';
 import type { MediaAsset } from '../types/studio';
 import { MediaThumb } from './MediaThumb';
+import { saveMediaToDisk } from '../utils/mediaDownload';
 
 interface GalleryViewProps {
   assets: MediaAsset[];
@@ -19,6 +20,27 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   const [filter, setFilter] = useState<'all' | 'image' | 'video'>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MediaAsset | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
+
+  const handleDownload = async (asset: MediaAsset) => {
+    setDownloadingId(asset.id);
+    setDownloadMessage(null);
+    const safeTitle = asset.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'kalanode-media';
+    const extension = asset.type === 'video'
+      ? 'webm'
+      : asset.dataUrl.startsWith('data:image/jpeg')
+        ? 'jpg'
+        : asset.dataUrl.startsWith('data:image/webp') ? 'webp' : 'png';
+    try {
+      const savedPath = await saveMediaToDisk(asset.dataUrl, safeTitle + '.' + extension);
+      setDownloadMessage(savedPath ? 'Saved to ' + savedPath : 'Download canceled.');
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : 'Could not download this media.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -46,6 +68,12 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
           {assets.filter((a) => a.type === 'image').length} images · {assets.filter((a) => a.type === 'video').length} videos
         </div>
       </div>
+
+      {downloadMessage && (
+        <p role="status" className="rounded-md border border-[#39414F] bg-[#16191F] px-4 py-2 text-xs text-[#D8DEE7]">
+          {downloadMessage}
+        </p>
+      )}
 
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -133,6 +161,15 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                   <span aria-hidden="true">·</span>
                   <span>{asset.width}×{asset.height}</span>
                 </div>
+                <button
+                  type="button"
+                  disabled={downloadingId === asset.id}
+                  onClick={() => void handleDownload(asset)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#1D2129] px-3 py-2 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] disabled:opacity-60 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  {downloadingId === asset.id ? 'Saving...' : 'Download'}
+                </button>
               </div>
             </article>
           ))}
@@ -205,16 +242,15 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                     Animate
                   </button>
                 )}
-                <a
-                  href={selected.dataUrl}
-                  download={`${selected.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.${
-                    selected.type === 'video' ? 'webm' : 'png'
-                  }`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#1D2129] px-3 py-2 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B]"
+                <button
+                  type="button"
+                  disabled={downloadingId === selected.id}
+                  onClick={() => void handleDownload(selected)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#1D2129] px-3 py-2 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] disabled:opacity-60 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Download
-                </a>
+                  {downloadingId === selected.id ? 'Saving...' : 'Download'}
+                </button>
               </div>
             </div>
           </div>
