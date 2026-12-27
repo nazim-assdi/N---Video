@@ -221,7 +221,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
   const handleRenderVideo = async () => {
     setIsRendering(true);
     setProgress(0);
-    setNotice('Encoding WebM clip locally in browser...');
+    setNotice('Rendering fixed-timestamp frames and encoding a high-quality video...');
     try {
       const result = await renderOfflineVideo(
         {
