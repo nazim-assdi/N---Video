@@ -51,7 +51,7 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
   const [resolution, setResolution] = useState(() => window.kalaNode ? 512 : 1024);
   const [steps, setSteps] = useState(() => window.kalaNode ? 28 : 32);
-  const [cfg, setCfg] = useState(6.5);
+  const [cfg, setCfg] = useState(7);
   const [sampler, setSampler] = useState('dpmpp_2m');
   const [scheduler, setScheduler] = useState('karras');
   const [seed, setSeed] = useState(48291);
