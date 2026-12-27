@@ -437,7 +437,6 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
                   <Download className="h-3.5 w-3.5" /> Download PNG
                 </button>
               )}
-              )}
             </div>
             <div className="flex min-h-[460px] items-center justify-center bg-[#0B0D11] p-5">
               {activeImage ? (
