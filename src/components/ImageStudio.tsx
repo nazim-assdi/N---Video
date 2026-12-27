@@ -4,6 +4,7 @@ import type { AspectRatio, ColorGrade, ImageStyle, MediaAsset } from '../types/s
 import { buildLocalEnhancedPrompt, hashStringToSeed } from '../utils/promptParser';
 import { synthesizeOfflineImage } from '../utils/synthRenderer';
 import { MediaThumb } from './MediaThumb';
+import { saveMediaToDisk } from '../utils/mediaDownload';
 
 interface ImageStudioProps {
   galleryAssets: MediaAsset[];
@@ -458,14 +459,22 @@ export const ImageStudio: React.FC<ImageStudioProps> = ({
                   <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
                   Open in Graph
                 </button>
-                <a
-                  href={activeAsset.dataUrl}
-                  download={`${activeAsset.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.png`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-1.5 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] whitespace-nowrap"
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const safeTitle = activeAsset.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'kalanode-image';
+                      const savedPath = await saveMediaToDisk(activeAsset.dataUrl, safeTitle + '.png');
+                      setNotice(savedPath ? 'Saved to ' + savedPath : 'Download canceled.');
+                    } catch (error) {
+                      setNotice(error instanceof Error ? error.message : 'Could not download image.');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-1.5 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] whitespace-nowrap cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   Download PNG
-                </a>
+                </button>
               </div>
             )}
           </div>
