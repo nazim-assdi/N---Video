@@ -7,6 +7,15 @@ import type {
   VideoRenderOptions,
 } from '../types/studio';
 import { createRng, parsePromptScene, type ParsedPromptScene } from './promptParser';
+import {
+  BufferTarget,
+  CanvasSource,
+  Mp4OutputFormat,
+  Output,
+  Quality,
+  WebMOutputFormat,
+  canEncodeVideo,
+} from 'mediabunny';
 
 export function getDimensionsForAspect(
   aspectRatio: AspectRatio,
@@ -92,6 +101,8 @@ export async function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+const grainTileCache = new Map<string, HTMLCanvasElement>();
+
 function drawFilmGrain(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -101,21 +112,33 @@ function drawFilmGrain(
 ) {
   if (amount <= 0.01) return;
   const tile = 160;
-  const off = document.createElement('canvas');
-  off.width = tile;
-  off.height = tile;
-  const octx = off.getContext('2d');
-  if (!octx) return;
-  const img = octx.createImageData(tile, tile);
-  const rng = createRng(seed + 7919);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const v = Math.floor(rng() * 255);
-    img.data[i] = v;
-    img.data[i + 1] = v;
-    img.data[i + 2] = v;
-    img.data[i + 3] = Math.floor(amount * 34);
+  const alpha = Math.floor(amount * 34);
+  const cacheKey = seed + ':' + alpha;
+  let off = grainTileCache.get(cacheKey);
+
+  if (!off) {
+    off = document.createElement('canvas');
+    off.width = tile;
+    off.height = tile;
+    const octx = off.getContext('2d');
+    if (!octx) return;
+    const img = octx.createImageData(tile, tile);
+    const rng = createRng(seed + 7919);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const value = Math.floor(rng() * 255);
+      img.data[i] = value;
+      img.data[i + 1] = value;
+      img.data[i + 2] = value;
+      img.data[i + 3] = alpha;
+    }
+    octx.putImageData(img, 0, 0);
+    grainTileCache.set(cacheKey, off);
+    if (grainTileCache.size > 16) {
+      const oldestKey = grainTileCache.keys().next().value;
+      if (oldestKey) grainTileCache.delete(oldestKey);
+    }
   }
-  octx.putImageData(img, 0, 0);
+
   const pattern = ctx.createPattern(off, 'repeat');
   if (!pattern) return;
   ctx.save();
@@ -584,9 +607,10 @@ export function drawMotionFrame(
   ctx.filter = getGradeFilter(options.grade, 1.05);
   ctx.translate(width / 2 + ox, height / 2 + oy);
   ctx.scale(scale, scale);
+  ctx.translate(-width / 2, -height / 2);
 
   if (options.mode === 'image-to-video' && sourceImg) {
-    drawImageCover(ctx, sourceImg, -width / 2, -height / 2, width, height);
+    drawImageCover(ctx, sourceImg, 0, 0, width, height);
   } else {
     drawProceduralSceneFrame(
       ctx,
@@ -594,17 +618,16 @@ export function drawMotionFrame(
       height,
       scene,
       options.seed,
-      28,
+      36,
       t,
       'none'
     );
-    ctx.translate(-width / 2, -height / 2);
   }
   ctx.restore();
 
   ctx.filter = 'none';
   drawAtmosphereOverlay(ctx, width, height, options.atmosphere, t, options.seed, scene.palette[4]);
-  drawFilmGrain(ctx, width, height, options.grain * 0.65, options.seed + Math.floor(t * 24));
+  drawFilmGrain(ctx, width, height, options.grain * 0.55, options.seed);
   drawVignette(ctx, width, height, 0.34);
 }
 
@@ -618,13 +641,20 @@ export async function renderOfflineVideo(
   width: number;
   height: number;
   durationSec: number;
+  mimeType: string;
+  codec: 'avc' | 'vp9' | 'vp8';
 }> {
   const { width, height } = getVideoDimensions(options.aspectRatio, options.resolution);
+  const fps = Math.max(24, Math.min(60, Math.round(options.fps)));
+  const durationSec = Math.max(2, Math.min(8, Number(options.durationSec) || 4));
+  const frameCount = Math.round(durationSec * fps);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Canvas 2D context unavailable.');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   const scene = parsePromptScene(options.prompt, options.style);
   let sourceImg: HTMLImageElement | null = null;
@@ -632,78 +662,102 @@ export async function renderOfflineVideo(
     sourceImg = await loadImageElement(options.sourceImageUrl);
   }
 
-  // Capture poster frame at t=0
   drawMotionFrame(ctx, width, height, 0, options, sourceImg, scene);
-  const posterUrl = canvas.toDataURL('image/jpeg', 0.88);
+  const posterUrl = canvas.toDataURL('image/jpeg', 0.96);
 
-  const mimeCandidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
-  const supportedMime =
-    typeof MediaRecorder !== 'undefined'
-      ? mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
-      : '';
-
-  // Render real-time stream using MediaRecorder (fast bounded capture so UI stays snappy)
-  if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
-    throw new Error('This browser does not support local WebM video recording.');
-  }
-
-  const stream = canvas.captureStream(options.fps);
-  const recorder = new MediaRecorder(
-    stream,
-    supportedMime ? { mimeType: supportedMime, videoBitsPerSecond: 3_500_000 } : undefined
-  );
-
-  const chunks: BlobPart[] = [];
-  recorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  // Encode each rendered frame with an exact timeline timestamp. Unlike MediaRecorder
+  // real-time capture, this does not drop frames when scene drawing takes longer than
+  // a display refresh on lower-end CPUs.
+  const bitrate = Math.round(Math.max(5_500_000, width * height * fps * 0.18));
+  const quality = new Quality({ bitrate });
+  const encoderOptions = {
+    width,
+    height,
+    frameRate: fps,
+    quality,
+    latencyMode: 'quality' as const,
+    hardwareAcceleration: 'prefer-hardware' as const,
+    contentHint: 'motion' as const,
+    keyFrameInterval: fps * 2,
   };
 
-  const durationMs = Math.max(2000, Math.min(8000, Math.round(options.durationSec * 1000)));
-  const donePromise = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => {
-      resolve(new Blob(chunks, { type: supportedMime || 'video/webm' }));
-    };
-    recorder.onerror = (err) => reject(err);
+  let codec: 'avc' | 'vp9' | 'vp8' | null = null;
+  let outputFormat: Mp4OutputFormat | WebMOutputFormat | null = null;
+
+  if (await canEncodeVideo('avc', encoderOptions)) {
+    codec = 'avc';
+    outputFormat = new Mp4OutputFormat({ fastStart: false });
+  } else if (await canEncodeVideo('vp9', encoderOptions)) {
+    codec = 'vp9';
+    outputFormat = new WebMOutputFormat();
+  } else if (await canEncodeVideo('vp8', encoderOptions)) {
+    codec = 'vp8';
+    outputFormat = new WebMOutputFormat();
+  }
+
+  if (!codec || !outputFormat) {
+    throw new Error('This PC does not expose a supported MP4 or WebM video encoder. Update the graphics driver and try again.');
+  }
+
+  const target = new BufferTarget();
+  const output = new Output({ format: outputFormat, target });
+  const videoSource = new CanvasSource(canvas, {
+    codec,
+    quality,
+    latencyMode: 'quality',
+    hardwareAcceleration: 'prefer-hardware',
+    contentHint: 'motion',
+    keyFrameInterval: fps * 2,
   });
+  output.addVideoTrack(videoSource, { frameRate: fps });
 
-  recorder.start();
-  const startTime = performance.now();
+  try {
+    await output.start();
+    for (let frame = 0; frame < frameCount; frame += 1) {
+      const progress = frameCount <= 1 ? 1 : frame / (frameCount - 1);
+      drawMotionFrame(ctx, width, height, progress, options, sourceImg, scene);
+      await videoSource.add(frame / fps, 1 / fps, { keyFrame: frame === 0 });
 
-  await new Promise<void>((resolve) => {
-    const tick = (now: number) => {
-      const elapsed = now - startTime;
-      const t = Math.min(1, elapsed / durationMs);
-      drawMotionFrame(ctx, width, height, t, options, sourceImg, scene);
-      onProgress?.(Math.round(t * 100));
-      if (t < 1) {
-        requestAnimationFrame(tick);
-      } else {
-        resolve();
+      if (frame % 3 === 0) {
+        onProgress?.(Math.min(99, Math.round(((frame + 1) / frameCount) * 100)));
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
-    };
-    requestAnimationFrame(tick);
-  });
+    }
 
-  recorder.stop();
-  stream.getTracks().forEach((tr) => tr.stop());
-  const blob = await donePromise;
+    await output.finalize();
+  } catch (error) {
+    if (output.state !== 'finalized' && output.state !== 'canceled') {
+      await output.cancel().catch(() => undefined);
+    }
+    throw error;
+  }
 
-  const dataUrl = await new Promise<string>((resolve) => {
+  const buffer = target.buffer;
+  if (!buffer || buffer.byteLength === 0) {
+    throw new Error('The video encoder returned an empty file. Please try a lower resolution or frame rate.');
+  }
+
+  const mimeType = codec === 'avc' ? 'video/mp4' : 'video/webm';
+  const blob = new Blob([buffer], { type: mimeType });
+  const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : posterUrl);
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Could not prepare the rendered video for Gallery storage.'));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the rendered video.'));
     reader.readAsDataURL(blob);
   });
 
+  onProgress?.(100);
   return {
     blob,
     dataUrl,
     posterUrl,
     width,
     height,
-    durationSec: options.durationSec,
+    durationSec: frameCount / fps,
+    mimeType,
+    codec,
   };
 }
