@@ -1,16 +1,19 @@
 import express, { type Express, type Request, type Response } from 'express';
 import { createComfyRouter } from './comfyBridge';
+import { createWanRouter } from './wanBridge';
 
 export function createApiApp(): Express {
   const app = express();
   app.use(express.json({ limit: '24mb' }));
   app.use('/api/comfy', createComfyRouter());
+  app.use('/api/wan', createWanRouter());
 
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
       aiPromptHelper: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
       comfyUiBridge: true,
+      wanRemoteGpuBridge: true,
       desktop: process.env.KALANODE_DESKTOP_APP === '1',
     });
   });
