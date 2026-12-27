@@ -50,7 +50,7 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
   const [negativePrompt, setNegativePrompt] = useState('low quality, blurry, distorted anatomy, extra limbs, text, watermark, logo, oversaturated, plastic skin');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
   const [resolution, setResolution] = useState(() => window.kalaNode ? 512 : 1024);
-  const [steps, setSteps] = useState(() => window.kalaNode ? 20 : 28);
+  const [steps, setSteps] = useState(() => window.kalaNode ? 28 : 32);
   const [cfg, setCfg] = useState(6.5);
   const [sampler, setSampler] = useState('dpmpp_2m');
   const [scheduler, setScheduler] = useState('karras');
