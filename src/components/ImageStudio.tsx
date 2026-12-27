@@ -164,7 +164,7 @@ export const ImageStudio: React.FC<ImageStudioProps> = ({
       <section className="space-y-6 rounded-lg border border-[#2A303B] bg-[#16191F] p-5">
         <div className="flex items-baseline justify-between gap-4 border-b border-[#2A303B] pb-4">
           <h1 className="text-lg font-semibold text-[#F2F4F7]">Image Studio</h1>
-          <span className="text-xs text-[#9CA6B4]">Offline PNG Synth</span>
+          <span className="text-xs text-[#9CA6B4]">Offline Scene Renderer · PNG</span>
         </div>
 
         <div className="space-y-2">
