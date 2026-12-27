@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, safeStorage } = require('electron');
 const express = require('express');
 const http = require('node:http');
 const path = require('node:path');
@@ -36,6 +36,52 @@ function sendRuntimeState(state) {
 }
 
 function registerIpc() {
+  const secretVaultPath = path.join(app.getPath('userData'), 'secure-vault.json');
+  const readSecretVault = () => {
+    try { return JSON.parse(fs.readFileSync(secretVaultPath, 'utf8')); }
+    catch { return {}; }
+  };
+  const allowedSecretKey = (key) => key === 'wanRemoteToken';
+
+  ipcMain.handle('security:get-secret', (_event, key) => {
+    if (!allowedSecretKey(key)) return { error: 'Unsupported secure setting.' };
+    if (!safeStorage.isEncryptionAvailable()) return { error: 'Windows secure storage is not available on this PC.' };
+    try {
+      const encrypted = readSecretVault()[key];
+      if (!encrypted) return { value: '' };
+      return { value: safeStorage.decryptString(Buffer.from(encrypted, 'base64')) };
+    } catch {
+      return { error: 'The saved Remote GPU token could not be decrypted.' };
+    }
+  });
+
+  ipcMain.handle('security:set-secret', (_event, key, value) => {
+    if (!allowedSecretKey(key)) return { ok: false, error: 'Unsupported secure setting.' };
+    if (!safeStorage.isEncryptionAvailable()) return { ok: false, error: 'Windows secure storage is not available on this PC.' };
+    if (typeof value !== 'string' || value.length > 4096) return { ok: false, error: 'The access token is invalid or too long.' };
+    try {
+      const vault = readSecretVault();
+      if (value) vault[key] = safeStorage.encryptString(value).toString('base64');
+      else delete vault[key];
+      fs.mkdirSync(path.dirname(secretVaultPath), { recursive: true });
+      fs.writeFileSync(secretVaultPath, JSON.stringify(vault, null, 2), { mode: 0o600 });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Could not save the secure setting.' };
+    }
+  });
+
+  ipcMain.handle('security:delete-secret', (_event, key) => {
+    if (!allowedSecretKey(key)) return { ok: false, error: 'Unsupported secure setting.' };
+    try {
+      const vault = readSecretVault();
+      delete vault[key];
+      fs.writeFileSync(secretVaultPath, JSON.stringify(vault, null, 2), { mode: 0o600 });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Could not remove the secure setting.' };
+    }
+  });
   ipcMain.handle('media:save-file', async (_event, payload = {}) => {
     try {
       const mimeType = String(payload.mimeType || '').split(';')[0].trim().toLowerCase();
