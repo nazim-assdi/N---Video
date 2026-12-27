@@ -14,6 +14,9 @@ declare global {
 
   interface Window {
     kalaNode?: {
+      getSecret: (key: 'wanRemoteToken') => Promise<{ value?: string; error?: string }>;
+      setSecret: (key: 'wanRemoteToken', value: string) => Promise<{ ok: boolean; error?: string }>;
+      deleteSecret: (key: 'wanRemoteToken') => Promise<{ ok: boolean; error?: string }>;
       saveMediaFile: (payload: { fileName: string; mimeType: string; bytes: Uint8Array }) => Promise<{ canceled: boolean; savedPath?: string; folderPath?: string; error?: string }>;
       getRuntimeState: () => Promise<KalaNodeRuntimeState>;
       retryRuntimeSetup: () => Promise<{ ok: boolean; error?: string }>;
