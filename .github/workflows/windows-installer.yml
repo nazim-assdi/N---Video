@@ -1,0 +1,60 @@
+name: Build KalaNode Windows Installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'electron/**'
+      - 'scripts/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'server.ts'
+      - 'tsconfig.json'
+      - '.github/workflows/windows-installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install app and installer dependencies
+        run: npm install
+
+      - name: Validate hidden desktop runtime scripts
+        run: |
+          node --check electron/main.cjs
+          node --check electron/preload.cjs
+          node --check electron/runtime-manager.cjs
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build Windows installer
+        run: npm run dist:win
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: KalaNode-Windows-Installer
+          path: release-installer/*.exe
+          if-no-files-found: error
+          retention-days: 30

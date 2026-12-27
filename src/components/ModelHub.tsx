@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Pin, Plug, Search, Workflow } from 'lucide-react';
 import type { ComfyBridgeConfig, ModelPack } from '../types/studio';
+import { useDesktopRuntime } from '../hooks/useDesktopRuntime';
 
 interface ModelHubProps {
   models: ModelPack[];
@@ -26,6 +27,7 @@ export const ModelHub: React.FC<ModelHubProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [testingBridge, setTestingBridge] = useState(false);
   const [bridgeMessage, setBridgeMessage] = useState('');
+  const runtime = useDesktopRuntime();
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -100,6 +102,28 @@ export const ModelHub: React.FC<ModelHubProps> = ({
       </div>
 
       <section className="rounded-lg border border-[#2A303B] bg-[#16191F] p-5">
+        {runtime.isDesktop ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#F2F4F7]">
+              <Plug className="h-4 w-4 text-[#E59A2B]" aria-hidden="true" />
+              KalaNode AI Engine
+            </div>
+            <p className="text-xs text-[#9CA6B4]">
+              {runtime.state?.message || 'ComfyUI and its model are managed automatically by the desktop app.'}
+            </p>
+            {runtime.state && !runtime.state.ready && runtime.state.phase !== 'error' && (
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#0F1115]">
+                <div className="h-full rounded-full bg-[#E59A2B] transition-all" style={{ width: runtime.state.progress + '%' }} />
+              </div>
+            )}
+            {runtime.state?.phase === 'error' && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="button" onClick={() => void runtime.retry()} className="rounded-md bg-[#E59A2B] px-3 py-2 text-xs font-semibold text-[#121212]">Retry setup</button>
+                <button type="button" onClick={() => void runtime.chooseFolder()} className="rounded-md border border-[#39414F] px-3 py-2 text-xs font-medium text-[#F2F4F7]">Choose storage</button>
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-sm font-semibold text-[#F2F4F7]">
@@ -136,6 +160,7 @@ export const ModelHub: React.FC<ModelHubProps> = ({
           <p className="mt-3 text-xs text-[#9CA6B4]">
             {bridgeMessage || (bridgeConfig.lastStatus === 'connected' ? 'Connection was successful. Open AI Render to submit a real workflow.' : 'No ComfyUI server detected.')}
           </p>
+        )}
         )}
       </section>
 

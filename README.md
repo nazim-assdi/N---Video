@@ -1,59 +1,43 @@
-# KalaNode Creative Studio
+# KalaNode Studio for Windows
 
-KalaNode has two deliberately separate rendering paths:
+KalaNode Studio is a Windows desktop app. Install the one setup EXE and open KalaNode from the desktop shortcut. Its local API server runs invisibly inside the desktop process; no terminal window, browser tab or manual localhost configuration is required.
 
-- AI Render runs a real ComfyUI API workflow for installed Stable Diffusion 1.5 / SDXL checkpoints.
-- Image Studio and Video Studio keep the local Canvas / MediaRecorder procedural tools for lightweight offline previews and motion graphics. Those tools are not diffusion-model inference or AI video.
+## First launch
 
-## Requirements for actual AI image generation
+On first launch the app automatically prepares its AI engine in the background:
 
-- Node.js 22 LTS.
-- ComfyUI running on this PC or another trusted device.
-- An SD 1.5 or SDXL checkpoint installed in ComfyUI/models/checkpoints.
-- A GPU with enough VRAM for the selected model and resolution. CPU mode may work on supported ComfyUI setups but can be very slow. On low-memory hardware, start at 512–768 pixels.
+1. Downloads the official ComfyUI Windows portable runtime (pinned release v0.49.0).
+2. Extracts its embedded Python runtime.
+3. Downloads the Comfy-Org Stable Diffusion 1.5 FP16 checkpoint.
+4. Verifies both large downloads using SHA-256.
+5. Starts ComfyUI privately on 127.0.0.1 and connects the AI Render screen.
 
-KalaNode does not include or automatically download model weights. Model cards in Model Hub are references; only checkpoints discovered from your ComfyUI installation are selectable as installed models.
+The setup download is about 4 GB in total. An internet connection is needed once for setup; the runtime and model are stored locally afterwards. The setup needs about 9 GB free on the selected drive. If the default drive is short on space, choose another folder directly in the app. The SD 1.5 checkpoint is distributed under the CreativeML OpenRAIL-M license; follow its use restrictions.
 
-## Start ComfyUI on Windows
+The ComfyUI portable package and model are fetched from their official distribution locations and verified against the pinned SHA-256 hashes before use. The installer itself does not bundle several gigabytes of model weights.
 
-Use your normal ComfyUI launcher, or from the ComfyUI folder run:
+## Hardware behaviour
 
-~~~powershell
-python main.py --listen 127.0.0.1 --port 8188
-~~~
+KalaNode checks for NVIDIA support. On a supported NVIDIA PC it starts the NVIDIA portable runtime. On systems without NVIDIA, it starts ComfyUI in CPU mode automatically.
 
-The app server proxies requests to ComfyUI, so browser CORS flags are not required.
+CPU-only image generation is much slower than GPU generation. On a PC with 8 GB RAM and integrated graphics, begin with 512px images and 20 sampling steps. Large images or heavy models may run out of memory or take a long time. This setup does not turn an integrated GPU into a dedicated AI accelerator.
 
-For another PC on your private LAN, enter its private address, for example http://192.168.1.50:8188. To use a trusted remote hostname, add that exact host to COMFYUI_ALLOWED_HOSTS in the .env file. Only allow hosts you control.
+## App controls
 
-## Start KalaNode
+- AI Render: real ComfyUI Stable Diffusion 1.5 text-to-image and image-to-image.
+- Gallery: generated output is saved to the local IndexedDB gallery.
+- Models: desktop app manages the local ComfyUI runtime automatically.
+- Retry setup and choose another AI storage folder from AI Render or Model Hub if first-run installation is interrupted.
+
+No manual Python, pip, ComfyUI, CMD, PowerShell, CORS flags or browser localhost setup is required.
+
+## Developer build
 
 ~~~powershell
 npm install
-Copy-Item .env.example .env
-npm run dev
-~~~
-
-Open http://localhost:3000, go to Models, enter the ComfyUI base address, and choose Test Connection. Then open AI Render.
-
-## What AI Render currently supports
-
-Text-to-image uses this standard ComfyUI API graph:
-
-CheckpointLoaderSimple → CLIPTextEncode (positive + negative) → EmptyLatentImage → KSampler → VAEDecode → SaveImage.
-
-Image-to-image uploads the reference image to ComfyUI, loads it with LoadImage, resizes/crops it to the selected aspect ratio and resolution with Lanczos ImageScale, encodes it through VAEEncode, then samples using the selected denoise strength.
-
-The bridge reads installed checkpoints, sampler names and scheduler names from ComfyUI. It submits jobs through /prompt, tracks them through /queue and /history, and downloads the resulting image through /view. Outputs are saved into the KalaNode Gallery / IndexedDB.
-
-This first integrated workflow targets standard SD 1.5 and SDXL checkpoints. FLUX and video models require different model-specific graphs and custom nodes; this version does not pretend that they work through the SD/SDXL template. Real AI video generation is not yet integrated.
-
-## Tests and build
-
-~~~powershell
 npm run test
 npm run lint
-npm run build
+npm run dist:win
 ~~~
 
-A GitHub Actions workflow runs unit tests, type-checking and the production build on pushes and pull requests.
+The Windows installer is written to `release-installer/`. GitHub Actions uploads it as the `KalaNode-Windows-Installer` artifact after a push to `main`.

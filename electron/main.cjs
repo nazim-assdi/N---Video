@@ -1,0 +1,179 @@
+'use strict';
+
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const express = require('express');
+const http = require('node:http');
+const path = require('node:path');
+const fs = require('node:fs');
+const { createApiApp } = require('../release/server.cjs');
+const { RuntimeManager } = require('./runtime-manager.cjs');
+
+const APP_ID = 'com.ntech.kalanode';
+let mainWindow = null;
+let webServer = null;
+let runtimeManager = null;
+let isQuitting = false;
+
+app.setAppUserModelId(APP_ID);
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+
+const hasSingleInstance = app.requestSingleInstanceLock();
+if (!hasSingleInstance) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+function sendRuntimeState(state) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('runtime:state', state);
+  }
+}
+
+function registerIpc() {
+  ipcMain.handle('runtime:get-state', () => runtimeManager?.getState() ?? {
+    phase: 'checking',
+    progress: 0,
+    message: 'Preparing the AI engine...',
+    ready: false,
+  });
+
+  ipcMain.handle('runtime:retry', async () => {
+    if (!runtimeManager) return { ok: false, error: 'Runtime manager is unavailable.' };
+    runtimeManager.installAndStart().catch(() => undefined);
+    return { ok: true };
+  });
+
+  ipcMain.handle('runtime:choose-folder', async () => {
+    if (!mainWindow) return { canceled: true };
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose AI Engine Storage Folder',
+      properties: ['openDirectory', 'createDirectory'],
+      buttonLabel: 'Use This Folder',
+    });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    try {
+      await runtimeManager.setInstallRoot(result.filePaths[0]);
+      runtimeManager.installAndStart().catch(() => undefined);
+      return { canceled: false, path: result.filePaths[0] };
+    } catch (error) {
+      return { canceled: false, error: error instanceof Error ? error.message : 'Could not use this folder.' };
+    }
+  });
+}
+
+function createMainWindow(startUrl) {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 940,
+    minWidth: 960,
+    minHeight: 680,
+    show: false,
+    backgroundColor: '#0F1115',
+    autoHideMenuBar: true,
+    title: 'KalaNode Studio',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(startUrl)) event.preventDefault();
+  });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+  mainWindow.loadURL(startUrl);
+}
+
+async function startDesktopApp() {
+  if (process.platform !== 'win32' || process.arch !== 'x64') {
+    dialog.showErrorBox('Unsupported Windows build', 'This installer currently supports 64-bit Windows only.');
+    app.quit();
+    return;
+  }
+
+  const userData = app.getPath('userData');
+  runtimeManager = new RuntimeManager(userData, sendRuntimeState);
+  await runtimeManager.prepareEndpoint();
+
+  process.env.KALANODE_DESKTOP_APP = '1';
+  process.env.KALANODE_COMFYUI_ENDPOINT = runtimeManager.endpointUrl;
+  process.env.KALANODE_MANAGED_COMFYUI = runtimeManager.managed ? '1' : '0';
+  process.env.NODE_ENV = 'production';
+
+  const apiApp = createApiApp();
+  const distDirectory = path.join(app.getAppPath(), 'dist');
+  apiApp.use(express.static(distDirectory));
+  apiApp.get('*', (_req, res) => {
+    res.sendFile(path.join(distDirectory, 'index.html'), (error) => {
+      if (error && !res.headersSent) res.status(404).send('KalaNode app files are missing. Reinstall the application.');
+    });
+  });
+
+  webServer = http.createServer(apiApp);
+  await new Promise((resolve, reject) => {
+    webServer.once('error', reject);
+    webServer.listen(0, '127.0.0.1', () => {
+      webServer.removeListener('error', reject);
+      resolve();
+    });
+  });
+
+  const address = webServer.address();
+  if (!address || typeof address === 'string') throw new Error('Could not create the private application server.');
+  const startUrl = 'http://127.0.0.1:' + address.port;
+
+  registerIpc();
+  createMainWindow(startUrl);
+
+  runtimeManager.installAndStart().catch((error) => {
+    runtimeManager.setError(error instanceof Error ? error.message : 'AI engine setup failed.');
+  });
+}
+
+if (hasSingleInstance) {
+  app.whenReady().then(() => {
+    startDesktopApp().catch((error) => {
+      dialog.showErrorBox('KalaNode could not start', error instanceof Error ? error.message : String(error));
+      app.quit();
+    });
+  });
+}
+
+app.on('before-quit', () => {
+  isQuitting = true;
+  runtimeManager?.stop();
+  if (webServer) webServer.close();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0 && webServer) {
+    const address = webServer.address();
+    if (address && typeof address !== 'string') createMainWindow('http://127.0.0.1:' + address.port);
+  }
+});
+
+process.on('uncaughtException', (error) => {
+  if (!isQuitting) {
+    runtimeManager?.setError('Desktop app error: ' + error.message);
+  }
+});

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Download, Dices, Image as ImageIcon, RefreshCw, Server, Upload, WandSparkles } from 'lucide-react';
 import type { AspectRatio, ComfyBridgeConfig, MediaAsset } from '../types/studio';
 import { generateComfyImage, getComfyStatus, type ComfyStatus } from '../utils/comfyClient';
+import { useDesktopRuntime } from '../hooks/useDesktopRuntime';
 
 interface ComfyUIStudioProps {
   bridgeConfig: ComfyBridgeConfig;
@@ -38,6 +39,7 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
   onUpdateBridge,
   onAssetCreated,
 }) => {
+  const runtime = useDesktopRuntime();
   const [status, setStatus] = useState<ComfyStatus | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [isChecking, setIsChecking] = useState(false);
@@ -46,8 +48,8 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
   const [prompt, setPrompt] = useState('A breathtaking cinematic photograph of a remote alpine lake at blue hour, dramatic mountain silhouettes, delicate atmospheric mist, natural color, refined composition, realistic details');
   const [negativePrompt, setNegativePrompt] = useState('low quality, blurry, distorted anatomy, extra limbs, text, watermark, logo, oversaturated, plastic skin');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('16:9');
-  const [resolution, setResolution] = useState(1024);
-  const [steps, setSteps] = useState(28);
+  const [resolution, setResolution] = useState(() => window.kalaNode ? 512 : 1024);
+  const [steps, setSteps] = useState(() => window.kalaNode ? 20 : 28);
   const [cfg, setCfg] = useState(6.5);
   const [sampler, setSampler] = useState('dpmpp_2m');
   const [scheduler, setScheduler] = useState('karras');
@@ -91,9 +93,10 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
   };
 
   useEffect(() => {
+    if (runtime.isDesktop && !runtime.state?.ready) return;
     void loadStatus(true);
     return () => abortRef.current?.abort();
-  }, [bridgeConfig.endpointUrl]);
+  }, [bridgeConfig.endpointUrl, runtime.isDesktop, runtime.state?.ready]);
 
   const handleReferenceUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -224,6 +227,32 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
         </button>
       </div>
 
+      {runtime.isDesktop && runtime.state && !runtime.state.ready && (
+        <section className="space-y-3 rounded-lg border border-[#39414F] bg-[#16191F] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-[#F2F4F7]">
+                {runtime.state.phase === 'error' ? 'AI Engine setup needs attention' : 'Preparing your AI Engine'}
+              </div>
+              <p className="mt-1 text-xs text-[#9CA6B4]">{runtime.state.message}</p>
+            </div>
+            {runtime.state.phase !== 'error' && <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-[#E59A2B]" />}
+          </div>
+          {runtime.state.phase !== 'error' && (
+            <div className="h-2 overflow-hidden rounded-full bg-[#0F1115]">
+              <div className="h-full rounded-full bg-[#E59A2B] transition-all" style={{ width: runtime.state.progress + '%' }} />
+            </div>
+          )}
+          {runtime.state.phase === 'error' && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void runtime.retry()} className="rounded-md bg-[#E59A2B] px-3 py-2 text-xs font-semibold text-[#121212]">Retry setup</button>
+              <button type="button" onClick={() => void runtime.chooseFolder()} className="rounded-md border border-[#39414F] px-3 py-2 text-xs font-medium text-[#F2F4F7]">Choose AI storage</button>
+            </div>
+          )}
+          <p className="text-[11px] text-[#788291]">ComfyUI and the SD 1.5 model are installed automatically. This first-time setup needs an internet connection and about 9 GB of free storage.</p>
+        </section>
+      )}
+
       <div className="flex flex-col gap-3 rounded-lg border border-[#2A303B] bg-[#16191F] p-4 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
           <Server className="h-5 w-5 text-[#E59A2B]" />
@@ -232,13 +261,14 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
               {status?.connected ? 'ComfyUI connected' : 'ComfyUI not connected'}
             </div>
             <div className="mt-0.5 text-xs text-[#9CA6B4]">
-              {bridgeConfig.endpointUrl} · {status?.connected ? deviceLabel : 'Configure the endpoint in Model Hub'}
+              {runtime.isDesktop ? 'Managed automatically by KalaNode' : bridgeConfig.endpointUrl + ' · ' + (status?.connected ? deviceLabel : 'Configure the endpoint in Model Hub')}
             </div>
           </div>
         </div>
         {status?.connected && (
           <div className="flex flex-wrap items-center gap-3 text-xs text-[#9CA6B4]">
             <span className="inline-flex items-center gap-1.5 text-[#7BD3A8]"><CheckCircle2 className="h-3.5 w-3.5" /> API ready</span>
+            {runtime.isDesktop && <span>KalaNode managed · {runtime.state?.deviceMode || 'CPU'}</span>}
             <span>{status.checkpoints.length} checkpoint(s)</span>
             <span>{status.samplers.length} sampler(s)</span>
             {vramFreeGiB && vramTotalGiB && <span>{vramFreeGiB} / {vramTotalGiB} GiB VRAM free</span>}
@@ -378,7 +408,7 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
           </button>
           {stage && <p className="text-xs text-[#9CA6B4]">{stage}</p>}
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] leading-relaxed text-[#788291]">The model runs on the ComfyUI machine. Large SDXL renders can need substantial GPU memory; begin at 512px or 768px on a low-memory device.</p>
+            <p className="text-[11px] leading-relaxed text-[#788291]">{runtime.isDesktop ? 'This PC is running the AI engine automatically. CPU-only image generation is slow; 512px is recommended. Some 8 GB systems may run out of memory during generation.' : 'The model runs on the ComfyUI machine. Large SDXL renders can need substantial GPU memory; begin at 512px or 768px on a low-memory device.'}</p>
             {isGenerating && <button type="button" onClick={() => abortRef.current?.abort()} className="shrink-0 rounded-md border border-[#8A4D45] px-3 py-2 text-xs font-medium text-[#F2B6AC] hover:bg-[#2A1A1A]">Cancel</button>}
           </div>
         </section>
@@ -403,7 +433,7 @@ export const ComfyUIStudio: React.FC<ComfyUIStudioProps> = ({
                 <div className="flex flex-col items-center gap-3 text-center text-[#788291]">
                   <ImageIcon className="h-10 w-10" />
                   <p className="text-sm">No ComfyUI output yet</p>
-                  <p className="max-w-sm text-xs">Connect your ComfyUI server, select an installed checkpoint, and start a generation.</p>
+                  <p className="max-w-sm text-xs">{runtime.isDesktop ? 'KalaNode is preparing its local AI engine. The generation controls become active when setup completes.' : 'Connect your ComfyUI server, select an installed checkpoint, and start a generation.'}</p>
                 </div>
               )}
             </div>

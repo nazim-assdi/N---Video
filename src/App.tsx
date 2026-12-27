@@ -42,7 +42,7 @@ const NAV_ITEMS: { id: StudioView; label: string }[] = [
 ];
 
 export default function App() {
-  const [view, setView] = useState<StudioView>('workflows');
+  const [view, setView] = useState<StudioView>(() => window.kalaNode ? 'ai-render' : 'workflows');
   const [workflows, setWorkflows] = useState<WorkflowDocument[]>(STARTER_WORKFLOWS);
   const [activeWorkflowId, setActiveWorkflowId] = useState<string>(STARTER_WORKFLOWS[0].id);
   const [assets, setAssets] = useState<MediaAsset[]>(STARTER_ASSETS);
@@ -64,9 +64,18 @@ export default function App() {
       'pinned_models',
       MODEL_PACKS.filter((m) => m.pinned).map((m) => m.id)
     ).then((ids) => setPinnedModelIds(ids));
-    loadSetting<ComfyBridgeConfig>('comfy_bridge', DEFAULT_BRIDGE_CONFIG).then((cfg) =>
-      setBridgeConfig(cfg)
-    );
+    loadSetting<ComfyBridgeConfig>('comfy_bridge', DEFAULT_BRIDGE_CONFIG).then(async (cfg) => {
+      try {
+        const response = await fetch('/api/runtime/config');
+        const runtime = await response.json() as { desktop?: boolean; endpointUrl?: string };
+        setBridgeConfig({
+          ...cfg,
+          endpointUrl: runtime.desktop && runtime.endpointUrl ? runtime.endpointUrl : cfg.endpointUrl,
+        });
+      } catch {
+        setBridgeConfig(cfg);
+      }
+    });
   }, []);
 
   const handleUpdateWorkflow = (updated: WorkflowDocument) => {
