@@ -43,7 +43,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
 
   const [engine, setEngine] = useState<'wan21' | 'offline'>('wan21');
   const [mode, setMode] = useState<'image-to-video' | 'text-to-video'>(
-    initialImageUrl ? 'image-to-video' : 'image-to-video'
+    initialImageUrl ? 'image-to-video' : 'text-to-video'
   );
   const [prompt, setPrompt] = useState(
     initialPrompt ||
@@ -254,12 +254,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
           frames,
           seed: Math.max(1, Math.floor(seed)),
           sourceImageDataUrl: mode === 'image-to-video' ? sourceImageUrl : undefined,
-        }, (stage) => {
-          setNotice(stage);
-          if (stage.includes('queue')) setProgress(15);
-          else if (stage.includes('generating')) setProgress(45);
-          else if (stage.includes('received')) setProgress(95);
-        });
+        }, (stage) => setNotice(stage));
         const blob = await (await fetch(result.dataUrl)).blob();
         const title = prompt.trim().split(',')[0].slice(0, 34) || 'Wan 2.1 Video';
         const asset: MediaAsset = {
@@ -535,6 +530,14 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
           </div>
         </div>
 
+        {engine === 'wan21' && (
+          <div>
+            <label htmlFor="wan-seed" className="block text-xs font-medium text-[#9CA6B4]">Seed</label>
+            <input id="wan-seed" type="number" value={seed} onChange={(e) => setSeed(Math.max(1, Number(e.target.value) || 1))}
+              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 font-mono text-sm text-[#F2F4F7]" />
+          </div>
+        )}
+
         {engine === 'offline' && (
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -561,10 +564,10 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
           className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#E59A2B] px-4 py-2.5 text-sm font-semibold text-[#121212] transition-colors hover:bg-[#F0AB42] disabled:opacity-70 cursor-pointer"
         >
           <Film className="h-4 w-4" aria-hidden="true" />
-          {isRendering ? (engine === 'wan21' ? `Wan 2.1 · ${progress}%` : `Rendering WebM · ${progress}%`) : (engine === 'wan21' ? 'Generate Real AI Video' : 'Render & Save Video')}
+          {isRendering ? (engine === 'wan21' ? 'Wan 2.1 · Generating...' : `Rendering WebM · ${progress}%`) : (engine === 'wan21' ? 'Generate Real AI Video' : 'Render & Save Video')}
         </button>
 
-        {isRendering && (
+        {isRendering && engine === 'offline' && (
           <div className="h-1.5 w-full overflow-hidden rounded bg-[#0F1115]">
             <div
               className="h-full bg-[#E59A2B] transition-all duration-150"
@@ -599,7 +602,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                   showRenderedVideo ? 'text-[#F2F4F7]' : 'text-[#9CA6B4] hover:text-[#F2F4F7]'
                 }`}
               >
-                Encoded WebM
+                {renderedVideo?.dataUrl.startsWith('data:video/mp4') ? 'Encoded MP4' : 'Encoded Video'}
               </button>
             </div>
 
@@ -673,7 +676,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
         </div>
 
         {/* Scene beats */}
-        {mode === 'text-to-video' && (
+        {engine === 'offline' && mode === 'text-to-video' && (
           <div className="rounded-lg border border-[#2A303B] bg-[#16191F] p-5">
             <h2 className="text-xs font-medium text-[#9CA6B4]">Planned Motion Sequence</h2>
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
