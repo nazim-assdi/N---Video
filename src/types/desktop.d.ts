@@ -14,6 +14,7 @@ declare global {
 
   interface Window {
     kalaNode?: {
+      saveMediaFile: (payload: { fileName: string; mimeType: string; bytes: Uint8Array }) => Promise<{ canceled: boolean; savedPath?: string; folderPath?: string; error?: string }>;
       getRuntimeState: () => Promise<KalaNodeRuntimeState>;
       retryRuntimeSetup: () => Promise<{ ok: boolean; error?: string }>;
       chooseRuntimeFolder: () => Promise<{ canceled: boolean; path?: string; error?: string }>;
