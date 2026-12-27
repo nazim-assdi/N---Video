@@ -177,9 +177,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => setView('workflows')}
-            className="font-display text-lg font-bold tracking-tight text-[#F2F4F7] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-[#F2F4F7] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            KalaNode
+            <img src="/pwa-512x512.png" alt="" className="h-8 w-8 object-contain" />
+            <span>KalaNode</span>
           </button>
 
           <nav aria-label="Studio navigation" className="hidden md:flex items-center gap-5">
