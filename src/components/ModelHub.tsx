@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Pin, Plug, Search, Workflow } from 'lucide-react';
 import type { ComfyBridgeConfig, ModelPack } from '../types/studio';
 import { useDesktopRuntime } from '../hooks/useDesktopRuntime';
+import { getWanRemoteStatus, type WanRemoteStatus } from '../utils/wanClient';
 
 interface ModelHubProps {
   models: ModelPack[];
@@ -10,6 +11,10 @@ interface ModelHubProps {
   onUseModelWorkflow: (model: ModelPack) => void;
   bridgeConfig: ComfyBridgeConfig;
   onUpdateBridge: (cfg: ComfyBridgeConfig) => void;
+  wanRemoteUrl: string;
+  onUpdateWanRemoteUrl: (url: string) => void;
+  wanRemoteToken: string;
+  onUpdateWanRemoteToken: (token: string) => Promise<void>;
 }
 
 const MODALITIES: ('All' | ModelPack['modality'])[] = ['All', 'Image', 'Video', 'Style', 'Control'];
@@ -21,13 +26,59 @@ export const ModelHub: React.FC<ModelHubProps> = ({
   onUseModelWorkflow,
   bridgeConfig,
   onUpdateBridge,
+  wanRemoteUrl,
+  onUpdateWanRemoteUrl,
+  wanRemoteToken,
+  onUpdateWanRemoteToken,
 }) => {
   const [search, setSearch] = useState('');
   const [modality, setModality] = useState<'All' | ModelPack['modality']>('All');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [testingBridge, setTestingBridge] = useState(false);
   const [bridgeMessage, setBridgeMessage] = useState('');
+  const [wanTokenDraft, setWanTokenDraft] = useState(wanRemoteToken);
+  const [showWanToken, setShowWanToken] = useState(false);
+  const [savingWanToken, setSavingWanToken] = useState(false);
+  const [testingWan, setTestingWan] = useState(false);
+  const [wanMessage, setWanMessage] = useState('');
+  const [wanStatus, setWanStatus] = useState<WanRemoteStatus | null>(null);
   const runtime = useDesktopRuntime();
+
+  useEffect(() => setWanTokenDraft(wanRemoteToken), [wanRemoteToken]);
+
+  const handleSaveWanToken = async () => {
+    setSavingWanToken(true);
+    setWanMessage('');
+    try {
+      await onUpdateWanRemoteToken(wanTokenDraft.trim());
+      setWanMessage(window.kalaNode ? 'Access token encrypted and saved on this Windows account.' : 'Token saved for this app session.');
+    } catch (error) {
+      setWanMessage(error instanceof Error ? error.message : 'Could not save the Remote GPU token.');
+    } finally {
+      setSavingWanToken(false);
+    }
+  };
+
+  const handleTestWan = async () => {
+    if (!wanRemoteUrl.trim()) {
+      setWanMessage('Enter the HTTPS ComfyUI API URL first.');
+      return;
+    }
+    setTestingWan(true);
+    setWanMessage('');
+    setWanStatus(null);
+    try {
+      const status = await getWanRemoteStatus(wanRemoteUrl, wanTokenDraft.trim());
+      setWanStatus(status);
+      const t2v = status.t2vReady ? 'T2V model ready' : 'T2V models missing';
+      const i2v = status.i2vReady ? 'I2V model ready' : 'I2V models missing';
+      setWanMessage('Connected to ' + status.comfyVersion + ' · ' + t2v + ' · ' + i2v);
+    } catch (error) {
+      setWanMessage(error instanceof Error ? error.message : 'Remote GPU connection failed.');
+    } finally {
+      setTestingWan(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -164,6 +215,68 @@ export const ModelHub: React.FC<ModelHubProps> = ({
         )}
           </>
         )}
+      </section>
+
+      <section className="rounded-lg border border-[#2A303B] bg-[#16191F] p-5 space-y-4">
+        <div>
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#F2F4F7]">
+            <Plug className="h-4 w-4 text-[#E59A2B]" aria-hidden="true" />
+            Remote GPU · Wan 2.1
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[#9CA6B4]">
+            Connect to a ComfyUI server running on a GPU machine. Use its HTTPS API address. The Wan models must already be installed on that remote server.
+          </p>
+        </div>
+        <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr_auto]">
+          <div>
+            <label htmlFor="wan-remote-url" className="mb-1 block text-xs text-[#9CA6B4]">Remote ComfyUI HTTPS URL</label>
+            <input id="wan-remote-url" type="url" value={wanRemoteUrl}
+              onChange={(event) => { onUpdateWanRemoteUrl(event.target.value); setWanStatus(null); }}
+              placeholder="https://your-gpu-host.example.com"
+              className="w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-3 py-2 font-mono text-xs text-[#F2F4F7] placeholder:text-[#66707E]" />
+          </div>
+          <div>
+            <label htmlFor="wan-remote-token" className="mb-1 block text-xs text-[#9CA6B4]">Access token (Bearer)</label>
+            <div className="flex gap-2">
+              <input id="wan-remote-token" type={showWanToken ? 'text' : 'password'} value={wanTokenDraft}
+                onChange={(event) => setWanTokenDraft(event.target.value)}
+                placeholder="Optional, based on your server gateway"
+                autoComplete="new-password"
+                className="min-w-0 flex-1 rounded-md border border-[#2A303B] bg-[#0F1115] px-3 py-2 font-mono text-xs text-[#F2F4F7]" />
+              <button type="button" onClick={() => setShowWanToken((value) => !value)}
+                className="rounded-md border border-[#39414F] px-3 py-2 text-xs text-[#F2F4F7]">{showWanToken ? 'Hide' : 'Show'}</button>
+            </div>
+          </div>
+          <div className="flex items-end">
+            <button type="button" onClick={handleSaveWanToken} disabled={savingWanToken}
+              className="w-full rounded-md border border-[#39414F] px-3 py-2 text-xs text-[#F2F4F7] disabled:opacity-60">
+              {savingWanToken ? 'Saving...' : 'Save Token'}
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={handleTestWan} disabled={testingWan}
+            className="rounded-md bg-[#E59A2B] px-4 py-2 text-xs font-semibold text-[#121212] disabled:opacity-60">
+            {testingWan ? 'Checking Remote GPU...' : 'Test Wan 2.1 Server'}
+          </button>
+          <span className="self-center text-xs text-[#788291]">The desktop app encrypts the saved token with Windows secure storage.</span>
+        </div>
+        {wanMessage && <p className="text-xs text-[#9CA6B4]">{wanMessage}</p>}
+        {wanStatus && (
+          <div className="grid gap-3 md:grid-cols-2 text-xs">
+            <div className="rounded-md bg-[#0F1115] p-3">
+              <p className="font-semibold text-[#F2F4F7]">{wanStatus.t2vReady ? '✓' : '×'} Wan 2.1 Text-to-Video · 1.3B</p>
+              {!wanStatus.t2vReady && <p className="mt-2 break-all text-[#9CA6B4]">{wanStatus.t2vMissing.join(' · ')}</p>}
+            </div>
+            <div className="rounded-md bg-[#0F1115] p-3">
+              <p className="font-semibold text-[#F2F4F7]">{wanStatus.i2vReady ? '✓' : '×'} Wan 2.1 Image-to-Video · 14B</p>
+              {!wanStatus.i2vReady && <p className="mt-2 break-all text-[#9CA6B4]">{wanStatus.i2vMissing.join(' · ')}</p>}
+            </div>
+          </div>
+        )}
+        <p className="text-[11px] leading-relaxed text-[#788291]">
+          A public Remote ComfyUI server must be protected by HTTPS and an authenticated gateway. Do not expose an unauthenticated ComfyUI port directly to the Internet.
+        </p>
       </section>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
