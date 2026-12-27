@@ -50,6 +50,8 @@ export default function App() {
     MODEL_PACKS.filter((m) => m.pinned).map((m) => m.id)
   );
   const [bridgeConfig, setBridgeConfig] = useState<ComfyBridgeConfig>(DEFAULT_BRIDGE_CONFIG);
+  const [wanRemoteUrl, setWanRemoteUrl] = useState('');
+  const [wanRemoteToken, setWanRemoteToken] = useState('');
 
   const [videoSeedImage, setVideoSeedImage] = useState<string | undefined>(undefined);
   const [videoSeedPrompt, setVideoSeedPrompt] = useState<string | undefined>(undefined);
@@ -57,6 +59,12 @@ export default function App() {
 
   useEffect(() => {
     loadAssets().then((items) => setAssets(items));
+    loadSetting<string>('wan_remote_url', '').then(setWanRemoteUrl);
+    if (window.kalaNode) {
+      window.kalaNode.getSecret('wanRemoteToken').then((result) => {
+        if (result.value) setWanRemoteToken(result.value);
+      }).catch(() => undefined);
+    }
     loadWorkflows().then((wfs) => {
       if (wfs.length > 0) setWorkflows(wfs);
     });
@@ -108,6 +116,19 @@ export default function App() {
   const handleUpdateBridge = (cfg: ComfyBridgeConfig) => {
     setBridgeConfig(cfg);
     saveSetting('comfy_bridge', cfg);
+  };
+
+  const handleUpdateWanRemoteUrl = (url: string) => {
+    setWanRemoteUrl(url);
+    saveSetting('wan_remote_url', url);
+  };
+
+  const handleUpdateWanRemoteToken = async (token: string) => {
+    if (window.kalaNode) {
+      const result = await window.kalaNode.setSecret('wanRemoteToken', token);
+      if (!result.ok) throw new Error(result.error || 'Could not save the encrypted Remote GPU token.');
+    }
+    setWanRemoteToken(token);
   };
 
   const handleAnimateImage = (imageUrl: string, prompt?: string) => {
@@ -262,6 +283,8 @@ export default function App() {
             initialImageUrl={videoSeedImage}
             initialPrompt={videoSeedPrompt}
             onAssetCreated={handleAssetCreated}
+            wanRemoteUrl={wanRemoteUrl}
+            wanRemoteToken={wanRemoteToken}
           />
         )}
 
@@ -273,6 +296,10 @@ export default function App() {
             onUseModelWorkflow={handleUseModelWorkflow}
             bridgeConfig={bridgeConfig}
             onUpdateBridge={handleUpdateBridge}
+            wanRemoteUrl={wanRemoteUrl}
+            onUpdateWanRemoteUrl={handleUpdateWanRemoteUrl}
+            wanRemoteToken={wanRemoteToken}
+            onUpdateWanRemoteToken={handleUpdateWanRemoteToken}
           />
         )}
 
