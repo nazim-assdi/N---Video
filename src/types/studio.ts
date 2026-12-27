@@ -117,7 +117,7 @@ export interface VideoRenderOptions {
   style: ImageStyle;
   aspectRatio: AspectRatio;
   durationSec: number;
-  fps: 24 | 30;
+  fps: 24 | 30 | 60;
   resolution: '720p' | '1080p';
   seed: number;
   intensity: number;
