@@ -11,7 +11,7 @@
     "build:icon": "node scripts/build-icon.mjs",
     "build:desktop": "npm run build && npm run build:server && npm run build:icon",
     "desktop": "npm run build:desktop && electron .",
-    "dist:win": "npm run build:desktop && electron-builder --win nsis --x64",
+    "dist:win": "npm run build:desktop && electron-builder --win nsis --x64 --publish never",
     "start": "tsx server.ts",
     "preview": "vite preview",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('release',{recursive:true,force:true});require('node:fs').rmSync('release-installer',{recursive:true,force:true})\"",
@@ -82,5 +82,7 @@
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
     }
-  }
+  },
+  "description": "NTech KalaNode desktop creative studio with local ComfyUI-powered image generation.",
+  "author": "NTech"
 }
