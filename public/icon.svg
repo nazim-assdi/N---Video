@@ -38,7 +38,7 @@
     <filter id="shadow" x="-35%" y="-35%" width="170%" height="180%">
       <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/>
       <feOffset dy="5" result="offset"/>
-      <feComponentTransfer><feFuncA type="linear" slope=".5"/></feComponentTransfer>
+      <feComponentTransfer in="offset"><feFuncA type="linear" slope=".5"/></feComponentTransfer>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
