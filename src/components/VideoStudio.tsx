@@ -16,6 +16,7 @@ import {
   renderOfflineVideo,
 } from '../utils/synthRenderer';
 import { MediaThumb } from './MediaThumb';
+import { saveMediaToDisk } from '../utils/mediaDownload';
 
 interface VideoStudioProps {
   galleryAssets: MediaAsset[];
@@ -666,14 +667,22 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                 </button>
               )}
               {renderedVideo && (
-                <a
-                  href={renderedVideo.dataUrl}
-                  download={`${renderedVideo.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.webm`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-1.5 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B]"
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const safeTitle = renderedVideo.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'kalanode-video';
+                      const savedPath = await saveMediaToDisk(renderedVideo.dataUrl, safeTitle + '.webm');
+                      setNotice(savedPath ? 'Saved to ' + savedPath : 'Download canceled.');
+                    } catch (error) {
+                      setNotice(error instanceof Error ? error.message : 'Could not download video.');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-1.5 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   Download WebM
-                </a>
+                </button>
               )}
             </div>
           </div>
