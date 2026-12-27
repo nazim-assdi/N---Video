@@ -22,6 +22,24 @@ KalaNode checks for NVIDIA support. On a supported NVIDIA PC it starts the NVIDI
 
 CPU-only image generation is much slower than GPU generation. On a PC with 8 GB RAM and integrated graphics, begin with 512px images and 20 sampling steps. Large images or heavy models may run out of memory or take a long time. This setup does not turn an integrated GPU into a dedicated AI accelerator.
 
+## Remote Wan 2.1 video generation
+
+Video Studio can submit real Wan 2.1 Text-to-Video and Image-to-Video workflows to a separately hosted ComfyUI server with a GPU. KalaNode does not provide or pay for that GPU server; a reachable Remote GPU endpoint is required.
+
+1. In Model Hub, enter the final HTTPS ComfyUI API base URL. If the gateway requires a Bearer token, save it in the token field. In the Windows app the token is encrypted using the OS secure-storage API; it is not written into the IndexedDB settings.
+2. Select **Test Wan 2.1 Server**. The app checks ComfyUI model lists and the required video nodes before enabling the relevant mode.
+3. On the remote server, place the official Comfy-Org Wan 2.1 model files in these folders:
+   - `models/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors` for text-to-video.
+   - `models/diffusion_models/wan2.1_i2v_480p_14B_fp16.safetensors` for image-to-video.
+   - `models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors`.
+   - `models/vae/wan_2.1_vae.safetensors`.
+   - `models/clip_vision/clip_vision_h.safetensors` for image-to-video.
+4. Restart or refresh the remote ComfyUI model lists, test the connection again, then create the video in KalaNode Video Studio. Generated MP4 output is returned to the local Gallery.
+
+Wan 2.1 uses native 16 FPS output in this integration. The 1.3B T2V workflow and 14B I2V workflow have different memory requirements; use a GPU host sized for the selected checkpoint. The 14B FP16 image-to-video model is particularly large. A generic ComfyUI server without the listed weights and Wan nodes cannot generate Wan video.
+
+Do not expose an unauthenticated ComfyUI port directly to the public Internet. Use HTTPS and a trusted authentication gateway. The Bearer token field is for a gateway that accepts the standard `Authorization: Bearer` header.
+
 ## App controls
 
 - AI Render: real ComfyUI Stable Diffusion 1.5 text-to-image and image-to-image.
