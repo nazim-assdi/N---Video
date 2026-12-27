@@ -9,6 +9,9 @@ const jobs = new Map<string, {
   endpointUrl: string;
   authToken: string;
   createdAt: number;
+  width: number;
+  height: number;
+  frames: number;
   result?: { dataUrl: string; mimeType: string; filename: string; width: number; height: number; durationSec: number };
 }>();
 
@@ -244,7 +247,7 @@ router.post('/generate', async (req: Request, res: Response) => {
 
     cleanOldJobs();
     const promptId = queueResult.prompt_id;
-    jobs.set(promptId, { endpointUrl: endpoint, authToken: token, createdAt: Date.now() });
+    jobs.set(promptId, { endpointUrl: endpoint, authToken: token, createdAt: Date.now(), width, height, frames });
     res.json({ promptId, queueNumber: queueResult.number });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : 'Could not submit Wan 2.1 workflow.' });
@@ -290,14 +293,15 @@ router.get('/jobs/:promptId', async (req: Request, res: Response) => {
           });
           const response = await remoteRequest(job.endpointUrl, 'view?' + query.toString(), job.authToken, {}, 120000);
           if (!response.ok) continue;
-          const contentType = (response.headers.get('content-type') || 'video/mp4').split(';')[0];
-          if (!contentType.startsWith('video/')) continue;
+          const declaredType = (response.headers.get('content-type') || '').split(';')[0];
+          const extension = file.filename.toLowerCase().split('.').pop();
+          const contentType = declaredType.startsWith('video/') ? declaredType : extension === 'webm' ? 'video/webm' : 'video/mp4';
           const bytes = Buffer.from(await response.arrayBuffer());
           if (!bytes.length || bytes.byteLength > MAX_VIDEO_BYTES) continue;
           const mimeType = contentType === 'video/quicktime' ? 'video/mp4' : contentType;
-          const width = Number(req.query.width) || 832;
-          const height = Number(req.query.height) || 480;
-          const durationSec = 0;
+          const width = job.width;
+          const height = job.height;
+          const durationSec = job.frames / 16;
           job.result = {
             dataUrl: 'data:' + mimeType + ';base64,' + bytes.toString('base64'),
             mimeType,
