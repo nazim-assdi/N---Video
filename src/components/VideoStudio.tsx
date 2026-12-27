@@ -683,7 +683,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-1.5 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Download WebM
+                  Download {renderedVideo.dataUrl.startsWith('data:video/mp4') ? 'MP4' : 'WebM'}
                 </button>
               )}
             </div>
