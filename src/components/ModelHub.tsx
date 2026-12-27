@@ -124,6 +124,7 @@ export const ModelHub: React.FC<ModelHubProps> = ({
             )}
           </div>
         ) : (
+          <>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-sm font-semibold text-[#F2F4F7]">
@@ -161,6 +162,7 @@ export const ModelHub: React.FC<ModelHubProps> = ({
             {bridgeMessage || (bridgeConfig.lastStatus === 'connected' ? 'Connection was successful. Open AI Render to submit a real workflow.' : 'No ComfyUI server detected.')}
           </p>
         )}
+          </>
         )}
       </section>
 
