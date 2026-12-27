@@ -672,7 +672,8 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                   onClick={async () => {
                     try {
                       const safeTitle = renderedVideo.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'kalanode-video';
-                      const savedPath = await saveMediaToDisk(renderedVideo.dataUrl, safeTitle + '.webm');
+                      const extension = renderedVideo.dataUrl.startsWith('data:video/mp4') ? 'mp4' : 'webm';
+          const savedPath = await saveMediaToDisk(renderedVideo.dataUrl, safeTitle + '.' + extension);
                       setNotice(savedPath ? 'Saved to ' + savedPath : 'Download canceled.');
                     } catch (error) {
                       setNotice(error instanceof Error ? error.message : 'Could not download video.');
