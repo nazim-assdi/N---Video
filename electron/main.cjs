@@ -60,7 +60,7 @@ function registerIpc() {
 
       const requested = path.basename(String(payload.fileName || 'kalanode-media'));
       const baseName = path.parse(requested).name
-        .replace(/[<>:"/\\|?*\\x00-\\x1f]/g, '_')
+        .replace(/[^a-zA-Z0-9 _.-]/g, '_')
         .replace(/[. ]+$/g, '')
         .slice(0, 100) || 'kalanode-media';
       const downloadDirectory = path.join(app.getPath('downloads'), 'KalaNode');
