@@ -4,6 +4,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('kalaNode', {
   saveMediaFile: (payload) => ipcRenderer.invoke('media:save-file', payload),
+  getSecret: (key) => ipcRenderer.invoke('security:get-secret', key),
+  setSecret: (key, value) => ipcRenderer.invoke('security:set-secret', key, value),
+  deleteSecret: (key) => ipcRenderer.invoke('security:delete-secret', key),
   getRuntimeState: () => ipcRenderer.invoke('runtime:get-state'),
   retryRuntimeSetup: () => ipcRenderer.invoke('runtime:retry'),
   chooseRuntimeFolder: () => ipcRenderer.invoke('runtime:choose-folder'),
