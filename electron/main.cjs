@@ -36,6 +36,50 @@ function sendRuntimeState(state) {
 }
 
 function registerIpc() {
+  ipcMain.handle('media:save-file', async (_event, payload = {}) => {
+    try {
+      const mimeType = String(payload.mimeType || '').split(';')[0].trim().toLowerCase();
+      const extensions = {
+        'image/png': '.png',
+        'image/jpeg': '.jpg',
+        'image/webp': '.webp',
+        'video/webm': '.webm',
+        'video/mp4': '.mp4',
+      };
+      const extension = extensions[mimeType];
+      if (!extension) return { canceled: false, error: 'This image or video format is not supported for download.' };
+
+      const raw = payload.bytes;
+      let bytes;
+      if (raw instanceof ArrayBuffer) bytes = Buffer.from(raw);
+      else if (ArrayBuffer.isView(raw)) bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+      else return { canceled: false, error: 'The rendered file data was not received correctly.' };
+      if (!bytes.length || bytes.length > 512 * 1024 * 1024) {
+        return { canceled: false, error: 'The rendered file is empty or larger than the 512 MB download limit.' };
+      }
+
+      const requested = path.basename(String(payload.fileName || 'kalanode-media'));
+      const baseName = path.parse(requested).name
+        .replace(/[<>:"/\\|?*\\x00-\\x1f]/g, '_')
+        .replace(/[. ]+$/g, '')
+        .slice(0, 100) || 'kalanode-media';
+      const downloadDirectory = path.join(app.getPath('downloads'), 'KalaNode');
+      fs.mkdirSync(downloadDirectory, { recursive: true });
+
+      let savedPath = path.join(downloadDirectory, baseName + extension);
+      let suffix = 1;
+      while (fs.existsSync(savedPath)) {
+        savedPath = path.join(downloadDirectory, baseName + '-' + suffix + extension);
+        suffix += 1;
+      }
+      await fs.promises.writeFile(savedPath, bytes, { flag: 'wx' });
+      await shell.openPath(downloadDirectory);
+      return { canceled: false, savedPath, folderPath: downloadDirectory };
+    } catch (error) {
+      return { canceled: false, error: error instanceof Error ? error.message : 'Could not save the rendered media.' };
+    }
+  });
+
   ipcMain.handle('runtime:get-state', () => runtimeManager?.getState() ?? {
     phase: 'checking',
     progress: 0,
