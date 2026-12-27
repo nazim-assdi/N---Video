@@ -1,0 +1,6 @@
+{
+  "name": "KalaNode",
+  "description": "Offline-first AI creative studio combining ComfyUI-style visual node workflows, a Hugging Face-inspired local model hub, high-resolution image synthesis, and in-browser text-to-video and image-to-video rendering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
