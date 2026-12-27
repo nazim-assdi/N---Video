@@ -126,17 +126,57 @@ async function startDesktopApp() {
   });
 
   webServer = http.createServer(apiApp);
-  await new Promise((resolve, reject) => {
-    webServer.once('error', reject);
-    webServer.listen(0, '127.0.0.1', () => {
-      webServer.removeListener('error', reject);
-      resolve();
-    });
-  });
 
-  const address = webServer.address();
-  if (!address || typeof address === 'string') throw new Error('Could not create the private application server.');
-  const startUrl = 'http://127.0.0.1:' + address.port;
+  // Keep a stable per-user loopback port so IndexedDB, Gallery assets,
+  // workflows and settings retain the same origin across restarts.
+  const portConfigPath = path.join(userData, 'desktop-server.json');
+  let savedPort = null;
+  try {
+    const stored = JSON.parse(fs.readFileSync(portConfigPath, 'utf8'));
+    if (Number.isInteger(stored.port) && stored.port >= 30000 && stored.port <= 60000) {
+      savedPort = stored.port;
+    }
+  } catch {
+    // First desktop launch: choose and persist a stable port below.
+  }
+
+  const candidates = savedPort ? [savedPort] : Array.from({ length: 21 }, (_, index) => 37651 + index);
+  let selectedPort = null;
+  let lastListenError = null;
+
+  for (const port of candidates) {
+    try {
+      await new Promise((resolve, reject) => {
+        const onError = (error) => {
+          webServer.removeListener('listening', onListening);
+          reject(error);
+        };
+        const onListening = () => {
+          webServer.removeListener('error', onError);
+          resolve();
+        };
+        webServer.once('error', onError);
+        webServer.once('listening', onListening);
+        webServer.listen(port, '127.0.0.1');
+      });
+      selectedPort = port;
+      break;
+    } catch (error) {
+      lastListenError = error;
+      if (savedPort || error.code !== 'EADDRINUSE') break;
+    }
+  }
+
+  if (!selectedPort) {
+    const detail = lastListenError?.code === 'EADDRINUSE'
+      ? 'KalaNode’s saved private app port is being used by another program. Close that program and restart KalaNode to keep your Gallery and settings.'
+      : 'Could not start the private KalaNode app server: ' + (lastListenError?.message || 'unknown server error');
+    throw new Error(detail);
+  }
+
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(portConfigPath, JSON.stringify({ port: selectedPort }, null, 2));
+  const startUrl = 'http://127.0.0.1:' + selectedPort;
 
   registerIpc();
   createMainWindow(startUrl);
@@ -168,7 +208,15 @@ app.on('window-all-closed', () => {
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0 && webServer) {
     const address = webServer.address();
-    if (address && typeof address !== 'string') createMainWindow('http://127.0.0.1:' + address.port);
+    if (webServer.listening) {
+      const configPath = path.join(app.getPath('userData'), 'desktop-server.json');
+      try {
+        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        if (Number.isInteger(config.port)) createMainWindow('http://127.0.0.1:' + config.port);
+      } catch {
+        // The server remains running; the next launch will recreate the app window.
+      }
+    }
   }
 });
 
