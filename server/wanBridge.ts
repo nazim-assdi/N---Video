@@ -110,7 +110,10 @@ async function getWanStatus(endpoint: string, token: string) {
   const clipVision = choices(metadata[3], 'CLIPVisionLoader', 'clip_name');
   const requiredT2VNodes = ['EmptyHunyuanLatentVideo', 'CreateVideo', 'SaveVideo', 'ModelSamplingSD3'];
   const requiredI2VNodes = ['WanImageToVideo', 'CreateVideo', 'SaveVideo', 'ModelSamplingSD3'];
-  const missingT2VNodes = requiredT2VNodes.filter((name, index) => !metadata[index + 4]?.[name]);
+  const missingT2VNodes = requiredT2VNodes.filter((name) => {
+    const index = names.indexOf(name);
+    return !metadata[index]?.[name];
+  });
   const missingI2VNodes = requiredI2VNodes.filter((name) => {
     const index = names.indexOf(name);
     return !metadata[index]?.[name];
