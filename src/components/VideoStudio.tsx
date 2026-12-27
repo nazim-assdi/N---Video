@@ -539,7 +539,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
             <select
               id="vid-fps"
               value={fps}
-              onChange={(e) => setFps(Number(e.target.value) === 24 ? 24 : 30)}
+              onChange={(e) => setFps(Number(e.target.value) === 24 ? 24 : Number(e.target.value) === 60 ? 60 : 30)}
               className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2 py-2 font-mono text-sm text-[#F2F4F7]"
             >
               <option value={24}>24</option>
