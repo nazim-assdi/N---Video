@@ -97,7 +97,7 @@ async function getWanStatus(endpoint: string, token: string) {
   const statsResponse = await remoteRequest(endpoint, 'system_stats', token, {}, 20000);
   if (!statsResponse.ok) throw new Error('Remote server returned HTTP ' + statsResponse.status + ' from /system_stats.');
   const systemStats = await statsResponse.json() as { devices?: Array<{ name?: string; type?: string; vram_total?: number; vram_free?: number }>; system?: Record<string, unknown> };
-  const names = ['UNETLoader', 'CLIPLoader', 'VAELoader', 'CLIPVisionLoader'];
+  const names = ['UNETLoader', 'CLIPLoader', 'VAELoader', 'CLIPVisionLoader', 'EmptyHunyuanLatentVideo', 'WanImageToVideo', 'CreateVideo', 'SaveVideo', 'ModelSamplingSD3'];
   const metadata = await Promise.all(names.map(async (name) => {
     try {
       const response = await remoteRequest(endpoint, 'object_info/' + name, token, {}, 20000);
@@ -108,17 +108,24 @@ async function getWanStatus(endpoint: string, token: string) {
   const clips = choices(metadata[1], 'CLIPLoader', 'clip_name');
   const vaes = choices(metadata[2], 'VAELoader', 'vae_name');
   const clipVision = choices(metadata[3], 'CLIPVisionLoader', 'clip_name');
+  const requiredT2VNodes = ['EmptyHunyuanLatentVideo', 'CreateVideo', 'SaveVideo', 'ModelSamplingSD3'];
+  const requiredI2VNodes = ['WanImageToVideo', 'CreateVideo', 'SaveVideo', 'ModelSamplingSD3'];
+  const missingT2VNodes = requiredT2VNodes.filter((name, index) => !metadata[index + 4]?.[name]);
+  const missingI2VNodes = requiredI2VNodes.filter((name) => {
+    const index = names.indexOf(name);
+    return !metadata[index]?.[name];
+  });
   const t2vMissing = [
     !unets.includes(WAN21_MODELS.t2v) ? WAN21_MODELS.t2v : '',
     !clips.includes(WAN21_MODELS.textEncoder) ? WAN21_MODELS.textEncoder : '',
     !vaes.includes(WAN21_MODELS.vae) ? WAN21_MODELS.vae : '',
-  ].filter(Boolean);
+  ].filter(Boolean).concat(missingT2VNodes.map((name) => 'ComfyUI node: ' + name));
   const i2vMissing = [
     !unets.includes(WAN21_MODELS.i2v) ? WAN21_MODELS.i2v : '',
     !clips.includes(WAN21_MODELS.textEncoder) ? WAN21_MODELS.textEncoder : '',
     !vaes.includes(WAN21_MODELS.vae) ? WAN21_MODELS.vae : '',
     !clipVision.includes(WAN21_MODELS.clipVision) ? WAN21_MODELS.clipVision : '',
-  ].filter(Boolean);
+  ].filter(Boolean).concat(missingI2VNodes.map((name) => 'ComfyUI node: ' + name));
   return {
     connected: true,
     comfyVersion: String(systemStats.system?.comfyui_version || 'ComfyUI'),
