@@ -271,7 +271,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
       onAssetCreated(asset);
       setRenderedVideo(asset);
       setShowRenderedVideo(true);
-      setNotice(`Rendered ${result.durationSec}s ${result.width}×${result.height} WebM and saved locally.`);
+      setNotice(`Rendered ${result.durationSec}s ${result.width}×${result.height} ${result.mimeType.toUpperCase()} and saved to Gallery.`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Video rendering failed.');
     } finally {
