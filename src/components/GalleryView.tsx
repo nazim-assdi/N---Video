@@ -28,7 +28,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
     setDownloadMessage(null);
     const safeTitle = asset.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'kalanode-media';
     const extension = asset.type === 'video'
-      ? 'webm'
+      ? (asset.dataUrl.startsWith('data:video/mp4') ? 'mp4' : 'webm')
       : asset.dataUrl.startsWith('data:image/jpeg')
         ? 'jpg'
         : asset.dataUrl.startsWith('data:image/webp') ? 'webp' : 'png';
