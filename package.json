@@ -16,7 +16,7 @@
     "preview": "vite preview",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('release',{recursive:true,force:true});require('node:fs').rmSync('release-installer',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/workflowEngine.test.ts src/utils/comfyWorkflow.test.ts src/utils/synthRenderer.test.ts"
+    "test": "tsx --test src/utils/workflowEngine.test.ts src/utils/comfyWorkflow.test.ts src/utils/synthRenderer.test.ts src/utils/wanWorkflow.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
