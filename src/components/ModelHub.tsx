@@ -262,6 +262,14 @@ export const ModelHub: React.FC<ModelHubProps> = ({
           <span className="self-center text-xs text-[#788291]">The desktop app encrypts the saved token with Windows secure storage.</span>
         </div>
         {wanMessage && <p className="text-xs text-[#9CA6B4]">{wanMessage}</p>}
+        {wanStatus && wanStatus.devices.length > 0 && (
+          <p className="text-xs text-[#9CA6B4]">
+            Remote devices: {wanStatus.devices.map((device) => {
+              const memory = device.vram_total ? ' · ' + (device.vram_total / (1024 ** 3)).toFixed(1) + ' GB VRAM' : '';
+              return (device.name || device.type || 'GPU') + memory;
+            }).join(' | ')}
+          </p>
+        )}
         {wanStatus && (
           <div className="grid gap-3 md:grid-cols-2 text-xs">
             <div className="rounded-md bg-[#0F1115] p-3">
