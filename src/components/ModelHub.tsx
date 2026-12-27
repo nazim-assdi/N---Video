@@ -25,18 +25,19 @@ export const ModelHub: React.FC<ModelHubProps> = ({
   const [modality, setModality] = useState<'All' | ModelPack['modality']>('All');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [testingBridge, setTestingBridge] = useState(false);
+  const [bridgeMessage, setBridgeMessage] = useState('');
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return models.filter((m) => {
-      if (modality !== 'All' && m.modality !== modality) return false;
-      if (!q) return true;
+    const query = search.trim().toLowerCase();
+    return models.filter((model) => {
+      if (modality !== 'All' && model.modality !== modality) return false;
+      if (!query) return true;
       return (
-        m.name.toLowerCase().includes(q) ||
-        m.repoId.toLowerCase().includes(q) ||
-        m.publisher.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
-        m.tags.some((t) => t.toLowerCase().includes(q))
+        model.name.toLowerCase().includes(query) ||
+        model.repoId.toLowerCase().includes(query) ||
+        model.publisher.toLowerCase().includes(query) ||
+        model.description.toLowerCase().includes(query) ||
+        model.tags.some((tag) => tag.toLowerCase().includes(query))
       );
     });
   }, [models, search, modality]);
@@ -54,23 +55,31 @@ export const ModelHub: React.FC<ModelHubProps> = ({
 
   const handleTestBridge = async () => {
     setTestingBridge(true);
+    setBridgeMessage('');
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
-      const url = bridgeConfig.endpointUrl.replace(/\/+$/, '');
-      const res = await fetch(`${url}/system_stats`, { signal: controller.signal });
-      clearTimeout(timeout);
+      const response = await fetch('/api/comfy/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpointUrl: bridgeConfig.endpointUrl }),
+      });
+      const payload = await response.json() as { error?: string; checkpoints?: string[] };
+      if (!response.ok) throw new Error(payload.error || 'ComfyUI is not reachable.');
+      const checkpoints = Array.isArray(payload.checkpoints) ? payload.checkpoints : [];
       onUpdateBridge({
         ...bridgeConfig,
-        lastStatus: res.ok ? 'connected' : 'unreachable',
+        enabled: true,
+        lastStatus: 'connected',
         lastCheckedAt: new Date().toISOString(),
       });
-    } catch {
+      setBridgeMessage('Connected · ' + checkpoints.length + ' checkpoint(s) detected. Open AI Render to generate.');
+    } catch (error) {
       onUpdateBridge({
         ...bridgeConfig,
+        enabled: false,
         lastStatus: 'unreachable',
         lastCheckedAt: new Date().toISOString(),
       });
+      setBridgeMessage(error instanceof Error ? error.message : 'Could not connect to ComfyUI.');
     } finally {
       setTestingBridge(false);
     }
@@ -82,113 +91,87 @@ export const ModelHub: React.FC<ModelHubProps> = ({
         <div className="max-w-2xl">
           <h1 className="text-2xl font-semibold tracking-tight text-[#F2F4F7]">Model Hub</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-[#9CA6B4]">
-            Browse built-in offline synthesis profiles alongside open-weight Hugging Face image and video checkpoints ready for local ComfyUI desktop bridges.
+            Browse model reference cards and inspect models actually installed in your connected ComfyUI server. Reference cards are not downloaded weights.
           </p>
         </div>
-
         <div className="text-xs font-mono tabular-nums text-[#9CA6B4]">
-          {pinnedIds.length} pinned offline · {models.length} models listed
+          {pinnedIds.length} pinned · {models.length} reference cards
         </div>
       </div>
 
-      {/* Local ComfyUI Bridge Configuration */}
       <section className="rounded-lg border border-[#2A303B] bg-[#16191F] p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-sm font-semibold text-[#F2F4F7]">
               <Plug className="h-4 w-4 text-[#E59A2B]" aria-hidden="true" />
-              Local ComfyUI Desktop Bridge
+              ComfyUI Server Bridge
             </div>
             <p className="text-xs text-[#9CA6B4]">
-              Optional: connect a native ComfyUI server running on your own GPU (with <span className="font-mono">--enable-cors-header</span>) to dispatch SafeTensors or GGUF weights. Built-in offline engines work with zero GPU setup.
+              The app server proxies ComfyUI requests, so browser CORS flags are not needed. Use a local or private-LAN ComfyUI address.
             </p>
           </div>
-
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <label htmlFor="comfy-endpoint" className="sr-only">
-              Local ComfyUI endpoint URL
-            </label>
+            <label htmlFor="comfy-endpoint" className="sr-only">ComfyUI endpoint URL</label>
             <input
               id="comfy-endpoint"
               type="url"
               value={bridgeConfig.endpointUrl}
-              onChange={(e) =>
-                onUpdateBridge({
-                  ...bridgeConfig,
-                  endpointUrl: e.target.value,
-                  lastStatus: 'untested',
-                })
-              }
+              onChange={(event) => {
+                onUpdateBridge({ ...bridgeConfig, endpointUrl: event.target.value, enabled: false, lastStatus: 'untested' });
+                setBridgeMessage('');
+              }}
               className="w-60 rounded-md border border-[#2A303B] bg-[#0F1115] px-3 py-2 font-mono text-xs text-[#F2F4F7] focus:border-[#E59A2B]"
             />
             <button
               type="button"
               onClick={handleTestBridge}
               disabled={testingBridge}
-              className="rounded-md border border-[#39414F] bg-[#1D2129] px-4 py-2 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] whitespace-nowrap cursor-pointer"
+              className="rounded-md border border-[#39414F] bg-[#1D2129] px-4 py-2 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
               {testingBridge ? 'Checking...' : 'Test Connection'}
             </button>
           </div>
         </div>
-
-        {bridgeConfig.lastStatus !== 'untested' && (
+        {(bridgeMessage || bridgeConfig.lastStatus !== 'untested') && (
           <p className="mt-3 text-xs text-[#9CA6B4]">
-            {bridgeConfig.lastStatus === 'connected'
-              ? `Connected to ${bridgeConfig.endpointUrl}. Native GPU workflows are reachable.`
-              : `No local server detected at ${bridgeConfig.endpointUrl}. KalaNode continues using built-in offline image and WebM video engines.`}
+            {bridgeMessage || (bridgeConfig.lastStatus === 'connected' ? 'Connection was successful. Open AI Render to submit a real workflow.' : 'No ComfyUI server detected.')}
           </p>
         )}
       </section>
 
-      {/* Filter & Search Row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-1 rounded-md border border-[#2A303B] bg-[#16191F] p-1 w-fit overflow-x-auto">
-          {MODALITIES.map((mod) => (
+        <div className="flex w-fit items-center gap-1 overflow-x-auto rounded-md border border-[#2A303B] bg-[#16191F] p-1">
+          {MODALITIES.map((item) => (
             <button
-              key={mod}
+              key={item}
               type="button"
-              onClick={() => setModality(mod)}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                modality === mod
-                  ? 'bg-[#1D2129] text-[#F2F4F7]'
-                  : 'text-[#9CA6B4] hover:text-[#F2F4F7]'
-              }`}
+              onClick={() => setModality(item)}
+              className={'rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ' + (modality === item ? 'bg-[#1D2129] text-[#F2F4F7]' : 'text-[#9CA6B4] hover:text-[#F2F4F7]')}
             >
-              {mod}
+              {item}
             </button>
           ))}
         </div>
-
         <div className="relative w-full sm:w-72">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#788291]"
-            aria-hidden="true"
-          />
-          <label htmlFor="model-search" className="sr-only">
-            Search models
-          </label>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#788291]" aria-hidden="true" />
+          <label htmlFor="model-search" className="sr-only">Search models</label>
           <input
             id="model-search"
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search repos, Wan 2.1, FLUX, LUT..."
-            className="w-full rounded-md border border-[#2A303B] bg-[#16191F] pl-9 pr-3 py-2 text-sm text-[#F2F4F7] placeholder:text-[#788291] focus:border-[#E59A2B]"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search repos, SDXL, Wan, FLUX..."
+            className="w-full rounded-md border border-[#2A303B] bg-[#16191F] py-2 pl-9 pr-3 text-sm text-[#F2F4F7] placeholder:text-[#788291] focus:border-[#E59A2B]"
           />
         </div>
       </div>
 
-      {/* Model Cards Grid */}
       {filtered.length === 0 ? (
         <div className="rounded-lg border border-[#2A303B] bg-[#16191F] p-12 text-center">
           <p className="text-sm text-[#9CA6B4]">No model packs match your search filter.</p>
           <button
             type="button"
-            onClick={() => {
-              setSearch('');
-              setModality('All');
-            }}
+            onClick={() => { setSearch(''); setModality('All'); }}
             className="mt-4 rounded-md border border-[#39414F] px-4 py-2 text-xs font-medium text-[#F2F4F7] cursor-pointer"
           >
             Reset Filters
@@ -199,68 +182,44 @@ export const ModelHub: React.FC<ModelHubProps> = ({
           {filtered.map((model) => {
             const isPinned = pinnedIds.includes(model.id);
             return (
-              <article
-                key={model.id}
-                className="flex flex-col justify-between rounded-lg border border-[#2A303B] bg-[#16191F] p-5 transition-colors hover:border-[#39414F]"
-              >
+              <article key={model.id} className="flex flex-col justify-between rounded-lg border border-[#2A303B] bg-[#16191F] p-5 transition-colors hover:border-[#39414F]">
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <h2 className="text-base font-semibold text-[#F2F4F7]">{model.name}</h2>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#9CA6B4]">
-                        <span>{model.publisher}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{model.modality}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{model.runtime}</span>
+                        <span>{model.publisher}</span><span aria-hidden="true">·</span><span>{model.modality}</span><span aria-hidden="true">·</span><span>{model.runtime}</span>
                       </div>
                     </div>
-
                     <button
                       type="button"
-                      aria-label={isPinned ? `Unpin ${model.name}` : `Pin ${model.name} offline`}
+                      aria-label={isPinned ? 'Unpin ' + model.name : 'Pin ' + model.name}
                       onClick={() => onTogglePin(model.id)}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium shrink-0 cursor-pointer ${
-                        isPinned
-                          ? 'border-[#E59A2B] text-[#E59A2B]'
-                          : 'border-[#2A303B] text-[#9CA6B4] hover:text-[#F2F4F7]'
-                      }`}
+                      className={'inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium shrink-0 cursor-pointer ' + (isPinned ? 'border-[#E59A2B] text-[#E59A2B]' : 'border-[#2A303B] text-[#9CA6B4] hover:text-[#F2F4F7]')}
                     >
-                      <Pin className="h-3 w-3" aria-hidden="true" />
-                      {isPinned ? 'Pinned' : 'Pin'}
+                      <Pin className="h-3 w-3" aria-hidden="true" />{isPinned ? 'Pinned' : 'Pin'}
                     </button>
                   </div>
-
                   <p className="text-sm leading-relaxed text-[#9CA6B4]">{model.description}</p>
-
                   <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px] text-[#788291]">
-                    <span>{model.format}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{model.vramNote}</span>
+                    <span>{model.format}</span><span aria-hidden="true">·</span><span>{model.vramNote}</span>
                   </div>
                 </div>
-
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#2A303B] pt-4">
                   <button
                     type="button"
                     onClick={() => handleCopyRepo(model.repoId)}
-                    className="inline-flex items-center gap-1.5 font-mono text-xs text-[#9CA6B4] hover:text-[#F2F4F7] truncate max-w-[240px] cursor-pointer"
+                    className="inline-flex max-w-[240px] items-center gap-1.5 truncate font-mono text-xs text-[#9CA6B4] hover:text-[#F2F4F7] cursor-pointer"
                   >
-                    {copiedId === model.repoId ? (
-                      <Check className="h-3.5 w-3.5 text-[#7BD3A8] shrink-0" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5 shrink-0" />
-                    )}
+                    {copiedId === model.repoId ? <Check className="h-3.5 w-3.5 shrink-0 text-[#7BD3A8]" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
                     <span className="truncate">{model.repoId}</span>
                   </button>
-
                   <button
                     type="button"
                     onClick={() => onUseModelWorkflow(model)}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-[#1D2129] border border-[#39414F] px-3 py-1.5 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#39414F] bg-[#1D2129] px-3 py-1.5 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] whitespace-nowrap cursor-pointer"
                   >
-                    <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
-                    Load Workflow
+                    <Workflow className="h-3.5 w-3.5" aria-hidden="true" />Load Workflow
                   </button>
                 </div>
               </article>

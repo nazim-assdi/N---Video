@@ -26,6 +26,7 @@ import {
 } from './utils/offlineDb';
 import { WorkflowCanvas } from './components/WorkflowCanvas';
 import { ImageStudio } from './components/ImageStudio';
+import { ComfyUIStudio } from './components/ComfyUIStudio';
 import { VideoStudio } from './components/VideoStudio';
 import { ModelHub } from './components/ModelHub';
 import { GalleryView } from './components/GalleryView';
@@ -34,6 +35,7 @@ import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 const NAV_ITEMS: { id: StudioView; label: string }[] = [
   { id: 'workflows', label: 'Workflows' },
   { id: 'image', label: 'Image Studio' },
+  { id: 'ai-render', label: 'AI Render' },
   { id: 'video', label: 'Video Studio' },
   { id: 'models', label: 'Models' },
   { id: 'gallery', label: 'Gallery' },
@@ -53,7 +55,6 @@ export default function App() {
   const [videoSeedPrompt, setVideoSeedPrompt] = useState<string | undefined>(undefined);
   const [runTrigger, setRunTrigger] = useState(0);
 
-  // Hydrate offline IndexedDB state on mount
   useEffect(() => {
     loadAssets().then((items) => setAssets(items));
     loadWorkflows().then((wfs) => {
@@ -139,24 +140,14 @@ export default function App() {
         if (n.kind === 'checkpoint') {
           return {
             ...n,
-            params: {
-              ...n.params,
-              modelName: model.name,
-              style: model.recommendedStyle,
-            },
+            params: { ...n.params, modelName: model.name, style: model.recommendedStyle },
           };
         }
         if (n.kind === 'color_grade') {
-          return {
-            ...n,
-            params: { ...n.params, grade: model.recommendedGrade },
-          };
+          return { ...n, params: { ...n.params, grade: model.recommendedGrade } };
         }
         if (n.kind === 'motion_ctrl' && model.recommendedMotion) {
-          return {
-            ...n,
-            params: { ...n.params, motion: model.recommendedMotion },
-          };
+          return { ...n, params: { ...n.params, motion: model.recommendedMotion } };
         }
         return n;
       }),
@@ -166,19 +157,14 @@ export default function App() {
   };
 
   const handlePrimaryHeaderAction = () => {
-    if (view === 'workflows') {
-      setRunTrigger((c) => c + 1);
-    } else {
-      setView('workflows');
-    }
+    if (view === 'workflows') setRunTrigger((current) => current + 1);
+    else setView('workflows');
   };
 
   return (
     <div className="min-h-screen bg-[#0F1115] text-[#F2F4F7] flex flex-col">
-      {/* Sticky 3-Zone Top Bar + Compact Mobile Tabs (96px mobile = 11.4% of 844px) */}
       <div className="sticky top-0 z-30 bg-[#111316]/95 backdrop-blur-sm">
         <header className="flex h-14 md:h-16 items-center justify-between gap-8 border-b border-[#2A303B] px-4 md:px-6">
-          {/* Zone 1: Single wordmark */}
           <button
             type="button"
             onClick={() => setView('workflows')}
@@ -187,8 +173,7 @@ export default function App() {
             KalaNode
           </button>
 
-          {/* Zone 2: 5 concise single-line links */}
-          <nav aria-label="Studio navigation" className="hidden md:flex items-center gap-6">
+          <nav aria-label="Studio navigation" className="hidden md:flex items-center gap-5">
             {NAV_ITEMS.map((item) => {
               const active = view === item.id;
               return (
@@ -196,56 +181,33 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setView(item.id)}
-                  className={`relative py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active ? 'text-[#F2F4F7]' : 'text-[#9CA6B4] hover:text-[#F2F4F7]'
-                  }`}
+                  className={'relative py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ' + (active ? 'text-[#F2F4F7]' : 'text-[#9CA6B4] hover:text-[#F2F4F7]')}
                 >
                   {item.label}
-                  {active && (
-                    <span
-                      className="absolute inset-x-0 -bottom-[17px] h-[2px] bg-[#E59A2B]"
-                      aria-hidden="true"
-                    />
-                  )}
+                  {active && <span className="absolute inset-x-0 -bottom-[17px] h-[2px] bg-[#E59A2B]" aria-hidden="true" />}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Single primary action */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               onClick={handlePrimaryHeaderAction}
               className="inline-flex items-center gap-1.5 rounded-md bg-[#E59A2B] px-4 py-2 text-xs font-semibold text-[#121212] transition-colors hover:bg-[#F0AB42] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {view === 'workflows' ? (
-                <>
-                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                  Run Workflow
-                </>
-              ) : (
-                'Open Graph'
-              )}
+              {view === 'workflows' ? <><Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />Run Workflow</> : 'Open Graph'}
             </button>
           </div>
         </header>
 
-        {/* Compact Mobile Navigation Row */}
-        <nav
-          aria-label="Mobile studio navigation"
-          className="flex md:hidden h-10 items-center gap-1 overflow-x-auto border-b border-[#2A303B] bg-[#16191F] px-3"
-        >
+        <nav aria-label="Mobile studio navigation" className="flex md:hidden h-10 items-center gap-1 overflow-x-auto border-b border-[#2A303B] bg-[#16191F] px-3">
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setView(item.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-                view === item.id
-                  ? 'bg-[#1D2129] text-[#E59A2B]'
-                  : 'text-[#9CA6B4]'
-              }`}
+              className={'rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ' + (view === item.id ? 'bg-[#1D2129] text-[#E59A2B]' : 'text-[#9CA6B4]')}
             >
               {item.label}
             </button>
@@ -253,7 +215,6 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Main Studio Content */}
       <main className="flex-1">
         {view === 'workflows' && (
           <WorkflowCanvas
@@ -262,7 +223,7 @@ export default function App() {
             onSelectWorkflow={setActiveWorkflowId}
             onUpdateWorkflow={handleUpdateWorkflow}
             onAssetCreated={handleAssetCreated}
-            onOpenInVideoStudio={(imgUrl) => handleAnimateImage(imgUrl)}
+            onOpenInVideoStudio={(imageUrl) => handleAnimateImage(imageUrl)}
             galleryAssets={assets}
             runTrigger={runTrigger}
           />
@@ -274,6 +235,14 @@ export default function App() {
             onAssetCreated={handleAssetCreated}
             onAnimateImage={handleAnimateImage}
             onSendToWorkflow={handleSendToWorkflow}
+          />
+        )}
+
+        {view === 'ai-render' && (
+          <ComfyUIStudio
+            bridgeConfig={bridgeConfig}
+            onUpdateBridge={handleUpdateBridge}
+            onAssetCreated={handleAssetCreated}
           />
         )}
 
@@ -307,11 +276,10 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Footer with Optional Offline Install */}
       {view !== 'workflows' && (
         <footer className="border-t border-[#2A303B] bg-[#111316] px-6 py-4">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 text-xs text-[#788291]">
-            <span>KalaNode · Offline-first creative studio · All local renders stay on your device</span>
+            <span>KalaNode · ComfyUI outputs and local renders are archived in your Gallery</span>
             <PWAInstallButton compact />
           </div>
         </footer>

@@ -1,4 +1,4 @@
-export type StudioView = 'workflows' | 'image' | 'video' | 'models' | 'gallery';
+export type StudioView = 'workflows' | 'image' | 'ai-render' | 'video' | 'models' | 'gallery';
 
 export type SocketType = 'PROMPT' | 'MODEL' | 'IMAGE' | 'MOTION' | 'VIDEO' | 'GRADE';
 
@@ -99,12 +99,12 @@ export interface ImageSynthOptions {
   grade: ColorGrade;
   aspectRatio: AspectRatio;
   seed: number;
-  steps: number; // controls layer/detail complexity (8..40)
+  steps: number;
   resolution: 768 | 1024 | 1536 | 2048;
-  grain: number; // 0..1
-  contrast: number; // 0.6..1.5
+  grain: number;
+  contrast: number;
   sourceImageUrl?: string;
-  img2imgStrength?: number; // 0..1
+  img2imgStrength?: number;
 }
 
 export interface VideoRenderOptions {
@@ -116,12 +116,12 @@ export interface VideoRenderOptions {
   grade: ColorGrade;
   style: ImageStyle;
   aspectRatio: AspectRatio;
-  durationSec: number; // 3..8
+  durationSec: number;
   fps: 24 | 30;
   resolution: '720p' | '1080p';
   seed: number;
-  intensity: number; // 0.2..1.0
-  grain: number; // 0..1
+  intensity: number;
+  grain: number;
 }
 
 export interface MediaAsset {
@@ -142,7 +142,7 @@ export interface MediaAsset {
   dataUrl: string;
   blob?: Blob;
   posterUrl?: string;
-  source: 'starter' | 'offline-synth' | 'workflow' | 'uploaded';
+  source: 'starter' | 'offline-synth' | 'workflow' | 'uploaded' | 'comfyui';
 }
 
 export interface ModelPack {

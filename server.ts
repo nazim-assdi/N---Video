@@ -3,10 +3,12 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
+import { createComfyRouter } from './server/comfyBridge';
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '24mb' }));
+app.use('/api/comfy', createComfyRouter());
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -21,6 +23,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     aiPromptHelper: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+    comfyUiBridge: true,
   });
 });
 
@@ -49,7 +52,7 @@ app.post('/api/prompt/enhance', async (req, res) => {
   try {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
-      input: `Expand this ${mode} generation prompt in the "${style}" aesthetic: "${rawPrompt}". Keep it vivid, photographic, and grounded (no buzzwords like 8k octane render).`,
+      input: 'Expand this ' + mode + ' generation prompt in the "' + style + '" aesthetic: "' + rawPrompt + '". Keep it vivid, photographic, and grounded (no buzzwords like 8k octane render).',
       system_instruction:
         'You are a cinematography and photography director. Return valid JSON matching the schema with an enhanced prompt (under 55 words) and 3 concise scene/lighting notes.',
       generation_config: { thinking_level: 'low' },
@@ -108,7 +111,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`KalaNode studio server running on http://localhost:${PORT}`);
+    console.log('KalaNode studio server running on http://localhost:' + PORT);
   });
 }
 
