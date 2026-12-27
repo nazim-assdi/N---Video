@@ -17,12 +17,15 @@ import {
 } from '../utils/synthRenderer';
 import { MediaThumb } from './MediaThumb';
 import { saveMediaToDisk } from '../utils/mediaDownload';
+import { generateWanVideo } from '../utils/wanClient';
 
 interface VideoStudioProps {
   galleryAssets: MediaAsset[];
   initialImageUrl?: string;
   initialPrompt?: string;
   onAssetCreated: (asset: MediaAsset) => void;
+  wanRemoteUrl: string;
+  wanRemoteToken: string;
 }
 
 export const VideoStudio: React.FC<VideoStudioProps> = ({
@@ -30,12 +33,15 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
   initialImageUrl,
   initialPrompt,
   onAssetCreated,
+  wanRemoteUrl,
+  wanRemoteToken,
 }) => {
   const imageAssets = useMemo(
     () => galleryAssets.filter((a) => a.type === 'image'),
     [galleryAssets]
   );
 
+  const [engine, setEngine] = useState<'wan21' | 'offline'>('wan21');
   const [mode, setMode] = useState<'image-to-video' | 'text-to-video'>(
     initialImageUrl ? 'image-to-video' : 'image-to-video'
   );
@@ -105,7 +111,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
 
   // Live animated preview canvas
   useEffect(() => {
-    if (showRenderedVideo) return;
+    if (showRenderedVideo || engine === 'wan21') return;
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -155,6 +161,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
     rafId = requestAnimationFrame(drawLoop);
     return () => cancelAnimationFrame(rafId);
   }, [
+    engine,
     mode,
     prompt,
     sourceImageUrl,
@@ -221,8 +228,68 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
   const handleRenderVideo = async () => {
     setIsRendering(true);
     setProgress(0);
-    setNotice('Rendering fixed-timestamp frames and encoding a high-quality video...');
+    setNotice(engine === 'wan21' ? 'Connecting to the Remote GPU...' : 'Rendering fixed-timestamp frames and encoding a high-quality video...');
     try {
+      if (engine === 'wan21') {
+        if (!wanRemoteUrl.trim()) {
+          throw new Error('Remote GPU is not configured. Open Model Hub and add your Remote ComfyUI HTTPS URL.');
+        }
+        let width = 832;
+        let height = 480;
+        if (aspectRatio === '9:16') { width = 480; height = 832; }
+        else if (aspectRatio === '1:1') { width = 640; height = 640; }
+        else if (aspectRatio === '4:3') { width = 640; height = 480; }
+        const frames = Math.min(97, Math.ceil((durationSec * 16 - 1) / 4) * 4 + 1);
+        if (mode === 'image-to-video' && !sourceImageUrl.startsWith('data:image/')) {
+          throw new Error('Upload a source photo or choose an image from Gallery before using Wan Image-to-Video.');
+        }
+        const result = await generateWanVideo({
+          endpointUrl: wanRemoteUrl,
+          authToken: wanRemoteToken,
+          mode,
+          prompt,
+          negativePrompt: 'low quality, blurry, flicker, distorted anatomy, warped face, deformed hands, duplicate objects, static frame, watermark, subtitles',
+          width,
+          height,
+          frames,
+          seed: Math.max(1, Math.floor(seed)),
+          sourceImageDataUrl: mode === 'image-to-video' ? sourceImageUrl : undefined,
+        }, (stage) => {
+          setNotice(stage);
+          if (stage.includes('queue')) setProgress(15);
+          else if (stage.includes('generating')) setProgress(45);
+          else if (stage.includes('received')) setProgress(95);
+        });
+        const blob = await (await fetch(result.dataUrl)).blob();
+        const title = prompt.trim().split(',')[0].slice(0, 34) || 'Wan 2.1 Video';
+        const asset: MediaAsset = {
+          id: 'wan_' + Date.now(),
+          title,
+          type: 'video',
+          prompt,
+          createdAt: new Date().toISOString(),
+          aspectRatio,
+          width: result.width,
+          height: result.height,
+          durationSec: result.durationSec || frames / 16,
+          seed,
+          modelName: mode === 'text-to-video' ? 'Wan 2.1 T2V · 1.3B' : 'Wan 2.1 I2V · 14B',
+          style,
+          grade,
+          motion,
+          dataUrl: result.dataUrl,
+          blob,
+          posterUrl: mode === 'image-to-video' ? sourceImageUrl : undefined,
+          source: 'comfyui',
+        };
+        onAssetCreated(asset);
+        setRenderedVideo(asset);
+        setShowRenderedVideo(true);
+        setProgress(100);
+        setNotice('Wan 2.1 AI video generated on Remote GPU and saved to Gallery.');
+        return;
+      }
+
       const result = await renderOfflineVideo(
         {
           mode,
@@ -242,13 +309,11 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
         },
         (pct) => setProgress(pct)
       );
-
       const title =
         prompt.trim().split(',')[0].slice(0, 34) ||
         (mode === 'image-to-video' ? 'I2V Clip' : 'T2V Clip');
-
       const asset: MediaAsset = {
-        id: `vid_${Date.now()}`,
+        id: 'vid_' + Date.now(),
         title,
         type: 'video',
         prompt,
@@ -258,7 +323,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
         height: result.height,
         durationSec: result.durationSec,
         seed,
-        modelName: 'KalaMotion Cinema Engine',
+        modelName: 'KalaMotion Offline Renderer',
         style,
         grade,
         motion,
@@ -267,11 +332,10 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
         posterUrl: result.posterUrl,
         source: 'offline-synth',
       };
-
       onAssetCreated(asset);
       setRenderedVideo(asset);
       setShowRenderedVideo(true);
-      setNotice(`Rendered ${result.durationSec}s ${result.width}×${result.height} ${result.mimeType.toUpperCase()} and saved to Gallery.`);
+      setNotice('Offline motion render saved to Gallery.');
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Video rendering failed.');
     } finally {
@@ -285,7 +349,26 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
       <section className="space-y-5 rounded-lg border border-[#2A303B] bg-[#16191F] p-5">
         <div className="flex items-baseline justify-between gap-4 border-b border-[#2A303B] pb-4">
           <h1 className="text-lg font-semibold text-[#F2F4F7]">Video Studio</h1>
-          <span className="text-xs text-[#9CA6B4]">Offline Video Encoder · MP4</span>
+          <span className="text-xs text-[#9CA6B4]">{engine === "wan21" ? "Wan 2.1 AI · Remote GPU" : "Offline Motion Renderer"}</span>
+        </div>
+
+        <div className="space-y-2">
+          <span className="text-xs font-medium text-[#9CA6B4]">Video Engine</span>
+          <div className="grid grid-cols-2 gap-1 rounded-md border border-[#2A303B] bg-[#0F1115] p-1">
+            <button type="button" onClick={() => { setEngine('wan21'); setShowRenderedVideo(false); }}
+              className={'rounded px-3 py-1.5 text-xs font-medium ' + (engine === 'wan21' ? 'bg-[#1D2129] text-[#F2F4F7]' : 'text-[#9CA6B4]')}>
+              Wan 2.1 AI
+            </button>
+            <button type="button" onClick={() => { setEngine('offline'); setShowRenderedVideo(false); }}
+              className={'rounded px-3 py-1.5 text-xs font-medium ' + (engine === 'offline' ? 'bg-[#1D2129] text-[#F2F4F7]' : 'text-[#9CA6B4]')}>
+              Offline Motion
+            </button>
+          </div>
+          {engine === 'wan21' && (
+            <p className="text-[11px] leading-relaxed text-[#9CA6B4]">
+              Real diffusion video is generated on your connected Remote GPU. Text-to-Video uses Wan 2.1 1.3B; Image-to-Video uses Wan 2.1 14B. Native output is 16 FPS.
+            </p>
+          )}
         </div>
 
         {/* Mode Switcher */}
@@ -393,210 +476,83 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
           />
         </div>
 
+        {engine === 'offline' && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="vid-motion" className="block text-xs font-medium text-[#9CA6B4]">Camera Motion</label>
+                <select id="vid-motion" value={motion} onChange={(e) => setMotion(e.target.value as CameraMotion)}
+                  className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 text-sm text-[#F2F4F7]">
+                  <option value="zoom_in">Slow Zoom In</option><option value="zoom_out">Slow Zoom Out</option>
+                  <option value="pan_right">Pan Right</option><option value="pan_left">Pan Left</option>
+                  <option value="tilt_up">Tilt Up</option><option value="dolly_orbit">Dolly Orbit</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="vid-atmo" className="block text-xs font-medium text-[#9CA6B4]">Atmosphere</label>
+                <select id="vid-atmo" value={atmosphere} onChange={(e) => setAtmosphere(e.target.value as AtmosphereEffect)}
+                  className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 text-sm text-[#F2F4F7]">
+                  <option value="mist">Drifting Mist</option><option value="rays">Sun Rays</option><option value="dust">Dust Motes</option>
+                  <option value="rain">Fine Rain</option><option value="snow">Snowfall</option><option value="none">Clean</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="vid-grade" className="block text-xs font-medium text-[#9CA6B4]">Film Grade</label>
+                <select id="vid-grade" value={grade} onChange={(e) => setGrade(e.target.value as ColorGrade)}
+                  className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 text-sm text-[#F2F4F7]">
+                  <option value="amber_film">Amber Film</option><option value="golden_hour">Golden Hour</option>
+                  <option value="cool_slate">Cool Slate</option><option value="velvia">Velvia Rich</option>
+                  <option value="silver_noir">Silver Noir</option><option value="neutral">Neutral</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="vid-fps" className="block text-xs font-medium text-[#9CA6B4]">FPS</label>
+                <select id="vid-fps" value={fps} onChange={(e) => setFps(Number(e.target.value) === 24 ? 24 : Number(e.target.value) === 60 ? 60 : 30)}
+                  className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 font-mono text-sm text-[#F2F4F7]">
+                  <option value={24}>24</option><option value={30}>30</option><option value={60}>60</option>
+                </select>
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="vid-motion" className="block text-xs font-medium text-[#9CA6B4]">
-              Camera Motion
-            </label>
-            <select
-              id="vid-motion"
-              value={motion}
-              onChange={(e) => {
-                setMotion(e.target.value as CameraMotion);
-                setShowRenderedVideo(false);
-              }}
-              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 text-sm text-[#F2F4F7]"
-            >
-              <option value="zoom_in">Slow Zoom In</option>
-              <option value="zoom_out">Slow Zoom Out</option>
-              <option value="pan_right">Pan Right</option>
-              <option value="pan_left">Pan Left</option>
-              <option value="tilt_up">Tilt Up</option>
-              <option value="dolly_orbit">Dolly Orbit</option>
+            <label htmlFor="vid-aspect" className="block text-xs font-medium text-[#9CA6B4]">Aspect Ratio</label>
+            <select id="vid-aspect" value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
+              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 font-mono text-sm text-[#F2F4F7]">
+              <option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option><option value="4:3">4:3</option>
             </select>
           </div>
           <div>
-            <label htmlFor="vid-atmo" className="block text-xs font-medium text-[#9CA6B4]">
-              Atmosphere
-            </label>
-            <select
-              id="vid-atmo"
-              value={atmosphere}
-              onChange={(e) => {
-                setAtmosphere(e.target.value as AtmosphereEffect);
-                setShowRenderedVideo(false);
-              }}
-              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 text-sm text-[#F2F4F7]"
-            >
-              <option value="mist">Drifting Mist</option>
-              <option value="rays">Sun Rays</option>
-              <option value="dust">Dust Motes</option>
-              <option value="rain">Fine Rain</option>
-              <option value="snow">Snowfall</option>
-              <option value="none">Clean</option>
+            <label htmlFor="vid-dur" className="block text-xs font-medium text-[#9CA6B4]">Duration</label>
+            <select id="vid-dur" value={durationSec} onChange={(e) => setDurationSec(Number(e.target.value))}
+              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2 py-2 font-mono tabular-nums text-sm text-[#F2F4F7]">
+              <option value={3}>3s</option><option value={4}>4s</option><option value={5}>5s</option><option value={6}>6s</option>
             </select>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="vid-grade" className="block text-xs font-medium text-[#9CA6B4]">
-              Film Grade
-            </label>
-            <select
-              id="vid-grade"
-              value={grade}
-              onChange={(e) => {
-                setGrade(e.target.value as ColorGrade);
-                setShowRenderedVideo(false);
-              }}
-              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 text-sm text-[#F2F4F7]"
-            >
-              <option value="amber_film">Amber Film</option>
-              <option value="golden_hour">Golden Hour</option>
-              <option value="cool_slate">Cool Slate</option>
-              <option value="velvia">Velvia Rich</option>
-              <option value="silver_noir">Silver Noir</option>
-              <option value="neutral">Neutral</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="vid-aspect" className="block text-xs font-medium text-[#9CA6B4]">
-              Aspect Ratio
-            </label>
-            <select
-              id="vid-aspect"
-              value={aspectRatio}
-              onChange={(e) => {
-                setAspectRatio(e.target.value as AspectRatio);
-                setShowRenderedVideo(false);
-              }}
-              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 font-mono text-sm text-[#F2F4F7]"
-            >
-              <option value="16:9">16:9</option>
-              <option value="9:16">9:16</option>
-              <option value="1:1">1:1</option>
-              <option value="4:3">4:3</option>
-            </select>
-          </div>
-        </div>
-
-        {mode === 'text-to-video' && (
-          <div className="grid grid-cols-2 gap-3">
+        {engine === 'offline' && (
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label htmlFor="vid-style" className="block text-xs font-medium text-[#9CA6B4]">
-                Scene Style
+              <label htmlFor="vid-intensity" className="flex justify-between text-xs text-[#9CA6B4]">
+                <span>Motion Depth</span><span className="font-mono tabular-nums">{Math.round(intensity * 100)}%</span>
               </label>
-              <select
-                id="vid-style"
-                value={style}
-                onChange={(e) => setStyle(e.target.value as ImageStyle)}
-                className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 text-sm text-[#F2F4F7]"
-              >
-                <option value="atmospheric">Atmospheric</option>
-                <option value="editorial">Editorial 35mm</option>
-                <option value="architectural">Architectural</option>
-                <option value="botanical">Botanical</option>
-                <option value="noir">Silver Noir</option>
-              </select>
+              <input id="vid-intensity" type="range" min={0.2} max={1} step={0.05} value={intensity}
+                onChange={(e) => setIntensity(Number(e.target.value))} className="mt-1.5 w-full accent-[#E59A2B]" />
             </div>
             <div>
-              <label htmlFor="vid-seed" className="block text-xs font-medium text-[#9CA6B4]">
-                Seed
+              <label htmlFor="vid-grain" className="flex justify-between text-xs text-[#9CA6B4]">
+                <span>Film Grain</span><span className="font-mono tabular-nums">{Math.round(grain * 100)}%</span>
               </label>
-              <input
-                id="vid-seed"
-                type="number"
-                value={seed}
-                onChange={(e) => setSeed(Number(e.target.value) || 1)}
-                className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2.5 py-2 font-mono tabular-nums text-sm text-[#F2F4F7]"
-              />
+              <input id="vid-grain" type="range" min={0} max={0.6} step={0.02} value={grain}
+                onChange={(e) => setGrain(Number(e.target.value))} className="mt-1.5 w-full accent-[#E59A2B]" />
             </div>
           </div>
         )}
-
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <label htmlFor="vid-dur" className="block text-xs font-medium text-[#9CA6B4]">
-              Duration
-            </label>
-            <select
-              id="vid-dur"
-              value={durationSec}
-              onChange={(e) => setDurationSec(Number(e.target.value))}
-              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2 py-2 font-mono tabular-nums text-sm text-[#F2F4F7]"
-            >
-              <option value={3}>3s</option>
-              <option value={4}>4s</option>
-              <option value={5}>5s</option>
-              <option value={6}>6s</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="vid-fps" className="block text-xs font-medium text-[#9CA6B4]">
-              FPS
-            </label>
-            <select
-              id="vid-fps"
-              value={fps}
-              onChange={(e) => setFps(Number(e.target.value) === 24 ? 24 : Number(e.target.value) === 60 ? 60 : 30)}
-              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2 py-2 font-mono text-sm text-[#F2F4F7]"
-            >
-              <option value={24}>24</option>
-              <option value={30}>30</option>
-              <option value={60}>60</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="vid-res" className="block text-xs font-medium text-[#9CA6B4]">
-              Quality
-            </label>
-            <select
-              id="vid-res"
-              value={resolution}
-              onChange={(e) => setResolution(e.target.value as '720p' | '1080p')}
-              className="mt-1.5 w-full rounded-md border border-[#2A303B] bg-[#0F1115] px-2 py-2 font-mono text-sm text-[#F2F4F7]"
-            >
-              <option value="720p">720p</option>
-              <option value="1080p">1080p</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="vid-intensity" className="flex justify-between text-xs text-[#9CA6B4]">
-              <span>Motion Depth</span>
-              <span className="font-mono tabular-nums">{Math.round(intensity * 100)}%</span>
-            </label>
-            <input
-              id="vid-intensity"
-              type="range"
-              min={0.2}
-              max={1}
-              step={0.05}
-              value={intensity}
-              onChange={(e) => setIntensity(Number(e.target.value))}
-              className="mt-1.5 w-full accent-[#E59A2B]"
-            />
-          </div>
-          <div>
-            <label htmlFor="vid-grain" className="flex justify-between text-xs text-[#9CA6B4]">
-              <span>Film Grain</span>
-              <span className="font-mono tabular-nums">{Math.round(grain * 100)}%</span>
-            </label>
-            <input
-              id="vid-grain"
-              type="range"
-              min={0}
-              max={0.6}
-              step={0.02}
-              value={grain}
-              onChange={(e) => setGrain(Number(e.target.value))}
-              className="mt-1.5 w-full accent-[#E59A2B]"
-            />
-          </div>
-        </div>
 
         <button
           type="button"
@@ -605,7 +561,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
           className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#E59A2B] px-4 py-2.5 text-sm font-semibold text-[#121212] transition-colors hover:bg-[#F0AB42] disabled:opacity-70 cursor-pointer"
         >
           <Film className="h-4 w-4" aria-hidden="true" />
-          {isRendering ? `Rendering WebM · ${progress}%` : 'Render & Save Video'}
+          {isRendering ? (engine === 'wan21' ? `Wan 2.1 · ${progress}%` : `Rendering WebM · ${progress}%`) : (engine === 'wan21' ? 'Generate Real AI Video' : 'Render & Save Video')}
         </button>
 
         {isRendering && (
@@ -700,6 +656,12 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                 playsInline
                 className="max-h-[560px] w-auto rounded border border-[#2A303B]"
               />
+            ) : engine === 'wan21' ? (
+              <div className="max-w-md space-y-3 text-center">
+                <Film className="mx-auto h-10 w-10 text-[#E59A2B]" aria-hidden="true" />
+                <p className="text-sm font-semibold text-[#F2F4F7]">Wan 2.1 Remote AI Preview</p>
+                <p className="text-xs leading-relaxed text-[#9CA6B4]">The actual generated video will appear here after the Remote GPU job completes. The procedural preview is available in Offline Motion mode.</p>
+              </div>
             ) : (
               <canvas
                 ref={previewCanvasRef}
