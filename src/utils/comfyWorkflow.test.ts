@@ -44,12 +44,17 @@ test('builds a VAE-encoded image-to-image graph with the requested denoise stren
   });
 
   assert.equal(graph['4'].class_type, 'LoadImage');
-  assert.equal(graph['5'].class_type, 'VAEEncode');
-  assert.deepEqual(graph['5'].inputs.pixels, ['4', 0]);
-  assert.equal(graph['6'].class_type, 'KSampler');
-  assert.equal(graph['6'].inputs.denoise, 0.42);
-  assert.deepEqual(graph['6'].inputs.latent_image, ['5', 0]);
-  assert.equal(graph['8'].class_type, 'SaveImage');
+  assert.equal(graph['5'].class_type, 'ImageScale');
+  assert.equal(graph['5'].inputs.upscale_method, 'lanczos');
+  assert.equal(graph['5'].inputs.width, 1024);
+  assert.equal(graph['5'].inputs.height, 1024);
+  assert.deepEqual(graph['5'].inputs.image, ['4', 0]);
+  assert.equal(graph['6'].class_type, 'VAEEncode');
+  assert.deepEqual(graph['6'].inputs.pixels, ['5', 0]);
+  assert.equal(graph['7'].class_type, 'KSampler');
+  assert.equal(graph['7'].inputs.denoise, 0.42);
+  assert.deepEqual(graph['7'].inputs.latent_image, ['6', 0]);
+  assert.equal(graph['9'].class_type, 'SaveImage');
 });
 
 test('rejects missing checkpoint or prompt', () => {

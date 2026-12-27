@@ -50,8 +50,18 @@ export function buildComfyImageWorkflow(input: ComfyImageWorkflowInput): ApiWork
       inputs: { image: input.uploadedImageName },
     };
     workflow['5'] = {
+      class_type: 'ImageScale',
+      inputs: {
+        image: ['4', 0],
+        upscale_method: 'lanczos',
+        width,
+        height,
+        crop: 'center',
+      },
+    };
+    workflow['6'] = {
       class_type: 'VAEEncode',
-      inputs: { pixels: ['4', 0], vae: ['1', 2] },
+      inputs: { pixels: ['5', 0], vae: ['1', 2] },
     };
   } else {
     workflow['4'] = {
@@ -60,10 +70,10 @@ export function buildComfyImageWorkflow(input: ComfyImageWorkflowInput): ApiWork
     };
   }
 
-  const latentNode = img2img ? '5' : '4';
-  const samplerNode = img2img ? '6' : '5';
-  const decodeNode = img2img ? '7' : '6';
-  const saveNode = img2img ? '8' : '7';
+  const latentNode = img2img ? '6' : '4';
+  const samplerNode = img2img ? '7' : '5';
+  const decodeNode = img2img ? '8' : '6';
+  const saveNode = img2img ? '9' : '7';
 
   workflow[samplerNode] = {
     class_type: 'KSampler',

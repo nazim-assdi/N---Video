@@ -10,7 +10,7 @@ KalaNode has two deliberately separate rendering paths:
 - Node.js 22 LTS.
 - ComfyUI running on this PC or another trusted device.
 - An SD 1.5 or SDXL checkpoint installed in ComfyUI/models/checkpoints.
-- A GPU with enough VRAM for the selected model and resolution. CPU mode may work on supported ComfyUI setups but can be very slow.
+- A GPU with enough VRAM for the selected model and resolution. CPU mode may work on supported ComfyUI setups but can be very slow. On low-memory hardware, start at 512–768 pixels.
 
 KalaNode does not include or automatically download model weights. Model cards in Model Hub are references; only checkpoints discovered from your ComfyUI installation are selectable as installed models.
 
@@ -42,7 +42,7 @@ Text-to-image uses this standard ComfyUI API graph:
 
 CheckpointLoaderSimple → CLIPTextEncode (positive + negative) → EmptyLatentImage → KSampler → VAEDecode → SaveImage.
 
-Image-to-image uploads the reference image to ComfyUI, loads it with LoadImage, encodes it through VAEEncode, then samples using the selected denoise strength.
+Image-to-image uploads the reference image to ComfyUI, loads it with LoadImage, resizes/crops it to the selected aspect ratio and resolution with Lanczos ImageScale, encodes it through VAEEncode, then samples using the selected denoise strength.
 
 The bridge reads installed checkpoints, sampler names and scheduler names from ComfyUI. It submits jobs through /prompt, tracks them through /queue and /history, and downloads the resulting image through /view. Outputs are saved into the KalaNode Gallery / IndexedDB.
 
