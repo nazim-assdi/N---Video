@@ -206,8 +206,9 @@ class KaggleManager {
       }
     }
 
-    const width = 832;
-    const height = 480;
+    const aspectRatio = options.aspectRatio === '9:16' ? '9:16' : '16:9';
+    const width = aspectRatio === '9:16' ? 480 : 832;
+    const height = aspectRatio === '9:16' ? 832 : 480;
     let frames = Number(options.frames) || 49;
     frames = Math.max(49, Math.min(97, Math.round(frames)));
     frames = Math.ceil((frames - 1) / 4) * 4 + 1;
@@ -216,6 +217,7 @@ class KaggleManager {
       prompt,
       negativePrompt: typeof options.negativePrompt === 'string' ? options.negativePrompt.slice(0, 800) : '',
       mode,
+      aspectRatio,
       width,
       height,
       frames,
@@ -254,6 +256,7 @@ class KaggleManager {
         filename: 'KalaNode-Wan22.mp4',
         width,
         height,
+        aspectRatio,
         frames,
         seed,
         durationSec: frames / 24,
