@@ -2,7 +2,7 @@ name: Validate KalaNode
 
 on:
   push:
-    branches: [main, feature/wan21-remote-gpu]
+    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import]
   pull_request:
     branches: [main]
 
