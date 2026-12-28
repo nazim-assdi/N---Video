@@ -41,7 +41,6 @@ const NAV_ITEMS: { id: StudioView; label: string }[] = [
   { id: 'video', label: 'Video Studio' },
   { id: 'models', label: 'Models' },
   { id: 'gallery', label: 'Gallery' },
-  { id: 'minimax-h3', label: 'MiniMax H3' },
 ];
 
 export default function App() {
@@ -236,6 +235,15 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setView('minimax-h3')}
+              aria-label="Open MiniMax H3 Studio"
+              className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'minimax-h3' ? 'border-[#E59A2B] bg-[#2A2419] text-[#F3BD6B]' : 'border-[#39414F] bg-[#1D2129] text-[#D8DEE7] hover:border-[#E59A2B] hover:text-[#F3BD6B]')}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              MiniMax H3
+            </button>
+            <button
+              type="button"
               onClick={() => setView('kaggle')}
               aria-label="Open Kaggle Cloud"
               className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'kaggle' ? 'border-[#E59A2B] bg-[#2A2419] text-[#F3BD6B]' : 'border-[#39414F] bg-[#1D2129] text-[#D8DEE7] hover:border-[#E59A2B] hover:text-[#F3BD6B]')}
@@ -270,6 +278,13 @@ export default function App() {
             className={'rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'kaggle' ? 'bg-[#1D2129] text-[#E59A2B]' : 'text-[#9CA6B4]')}
           >
             Kaggle Cloud
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('minimax-h3')}
+            className={'rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'minimax-h3' ? 'bg-[#1D2129] text-[#E59A2B]' : 'text-[#9CA6B4]')}
+          >
+            MiniMax H3
           </button>
         </nav>
       </div>
