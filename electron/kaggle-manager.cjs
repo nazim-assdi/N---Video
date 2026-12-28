@@ -74,6 +74,9 @@ function validateWanLoraOptions(options = {}) {
       throw new Error('Clip ' + (index + 1) + ' is empty or exceeds the 25 MB limit.');
     }
     totalBytes += bytes.length;
+    if (totalBytes > MAX_LORA_TOTAL_BYTES) {
+      throw new Error('All training clips together must be under 100 MB. Remove or compress some clips.');
+    }
     const caption = typeof clip.caption === 'string' ? clip.caption.trim() : '';
     if (caption.length < 4 || caption.length > 700) {
       throw new Error('Add a caption of 4–700 characters for clip ' + (index + 1) + '.');
