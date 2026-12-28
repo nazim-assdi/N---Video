@@ -10,6 +10,15 @@ contextBridge.exposeInMainWorld('kalaNode', {
   getRuntimeState: () => ipcRenderer.invoke('runtime:get-state'),
   retryRuntimeSetup: () => ipcRenderer.invoke('runtime:retry'),
   chooseRuntimeFolder: () => ipcRenderer.invoke('runtime:choose-folder'),
+  kaggleGetState: () => ipcRenderer.invoke('kaggle:get-state'),
+  kaggleConnect: () => ipcRenderer.invoke('kaggle:connect'),
+  kaggleGenerate: (payload) => ipcRenderer.invoke('kaggle:generate', payload),
+  onKaggleState: (callback) => {
+    if (typeof callback !== 'function') return () => undefined;
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('kaggle:state', listener);
+    return () => ipcRenderer.removeListener('kaggle:state', listener);
+  },
   onRuntimeState: (callback) => {
     if (typeof callback !== 'function') return () => undefined;
     const listener = (_event, state) => callback(state);
