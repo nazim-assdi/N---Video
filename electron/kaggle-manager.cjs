@@ -225,11 +225,12 @@ class KaggleManager {
     };
 
     this.busy = true;
-    const jobDirectory = path.join(this.userData, 'KaggleJobs', 'job-' + Date.now());
-    fs.mkdirSync(jobDirectory, { recursive: true });
-    const jobConfigPath = path.join(jobDirectory, 'job.json');
-    fs.writeFileSync(jobConfigPath, JSON.stringify(job), { encoding: 'utf8', mode: 0o600 });
+    let jobDirectory = null;
     try {
+      jobDirectory = path.join(this.userData, 'KaggleJobs', 'job-' + Date.now());
+      fs.mkdirSync(jobDirectory, { recursive: true });
+      const jobConfigPath = path.join(jobDirectory, 'job.json');
+      fs.writeFileSync(jobConfigPath, JSON.stringify(job), { encoding: 'utf8', mode: 0o600 });
       this.emit('preparing', 8, 'Preparing Wan 2.2 TI2V-5B job for Kaggle...');
       const result = await this.withAuth(safe, 'generate', jobConfigPath);
       const payload = this.parseResult(result.stdout);
@@ -260,7 +261,7 @@ class KaggleManager {
       };
     } finally {
       this.busy = false;
-      fs.rmSync(jobDirectory, { recursive: true, force: true });
+      if (jobDirectory) fs.rmSync(jobDirectory, { recursive: true, force: true });
       this.emit('idle', 0, 'Ready for the next Kaggle render.');
     }
   }
