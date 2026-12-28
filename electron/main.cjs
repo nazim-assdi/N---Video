@@ -7,11 +7,13 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { createApiApp } = require('../release/server.cjs');
 const { RuntimeManager } = require('./runtime-manager.cjs');
+const { KaggleManager } = require('./kaggle-manager.cjs');
 
 const APP_ID = 'com.ntech.kalanode';
 let mainWindow = null;
 let webServer = null;
 let runtimeManager = null;
+let kaggleManager = null;
 let isQuitting = false;
 
 app.setAppUserModelId(APP_ID);
@@ -35,13 +37,19 @@ function sendRuntimeState(state) {
   }
 }
 
+function sendKaggleState(state) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('kaggle:state', state);
+  }
+}
+
 function registerIpc() {
   const secretVaultPath = path.join(app.getPath('userData'), 'secure-vault.json');
   const readSecretVault = () => {
     try { return JSON.parse(fs.readFileSync(secretVaultPath, 'utf8')); }
     catch { return {}; }
   };
-  const allowedSecretKey = (key) => key === 'wanRemoteToken';
+  const allowedSecretKey = (key) => key === 'wanRemoteToken' || key === 'kaggleCredentials';
 
   ipcMain.handle('security:get-secret', (_event, key) => {
     if (!allowedSecretKey(key)) return { error: 'Unsupported secure setting.' };
@@ -58,7 +66,7 @@ function registerIpc() {
   ipcMain.handle('security:set-secret', (_event, key, value) => {
     if (!allowedSecretKey(key)) return { ok: false, error: 'Unsupported secure setting.' };
     if (!safeStorage.isEncryptionAvailable()) return { ok: false, error: 'Windows secure storage is not available on this PC.' };
-    if (typeof value !== 'string' || value.length > 4096) return { ok: false, error: 'The access token is invalid or too long.' };
+    if (typeof value !== 'string' || value.length > 8192) return { ok: false, error: 'The secure setting is invalid or too long.' };
     try {
       const vault = readSecretVault();
       if (value) vault[key] = safeStorage.encryptString(value).toString('base64');
@@ -82,6 +90,52 @@ function registerIpc() {
       return { ok: false, error: error instanceof Error ? error.message : 'Could not remove the secure setting.' };
     }
   });
+  const readKaggleCredentials = () => {
+    const encrypted = readSecretVault().kaggleCredentials;
+    if (!encrypted) return null;
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows secure storage is not available on this PC.');
+    const parsed = JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, 'base64')));
+    if (!parsed || typeof parsed.username !== 'string' || typeof parsed.key !== 'string') {
+      throw new Error('The saved Kaggle credentials are invalid. Import kaggle.json again.');
+    }
+    return { username: parsed.username, key: parsed.key };
+  };
+
+  ipcMain.handle('kaggle:get-state', () => {
+    try {
+      const credentials = readKaggleCredentials();
+      return { configured: Boolean(credentials), username: credentials?.username || '' };
+    } catch (error) {
+      return { configured: false, username: '', error: error instanceof Error ? error.message : 'Could not read Kaggle credentials.' };
+    }
+  });
+
+  ipcMain.handle('kaggle:connect', async () => {
+    try {
+      if (!kaggleManager) throw new Error('Kaggle connector is not ready.');
+      const credentials = readKaggleCredentials();
+      if (!credentials) throw new Error('Import your Kaggle API credentials (kaggle.json) first.');
+      return await kaggleManager.connect(credentials);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not connect to Kaggle.';
+      sendKaggleState({ phase: 'error', progress: 0, message, busy: false });
+      throw new Error(message);
+    }
+  });
+
+  ipcMain.handle('kaggle:generate', async (_event, payload = {}) => {
+    try {
+      if (!kaggleManager) throw new Error('Kaggle connector is not ready.');
+      const credentials = readKaggleCredentials();
+      if (!credentials) throw new Error('Import your Kaggle API credentials (kaggle.json) first.');
+      return await kaggleManager.generate(credentials, payload);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Kaggle video generation failed.';
+      sendKaggleState({ phase: 'error', progress: 0, message, busy: false });
+      throw new Error(message);
+    }
+  });
+
   ipcMain.handle('media:save-file', async (_event, payload = {}) => {
     try {
       const mimeType = String(payload.mimeType || '').split(';')[0].trim().toLowerCase();
@@ -199,6 +253,7 @@ async function startDesktopApp() {
 
   const userData = app.getPath('userData');
   runtimeManager = new RuntimeManager(userData, sendRuntimeState);
+  kaggleManager = new KaggleManager(userData, () => runtimeManager?.getPortableRoot(), sendKaggleState);
   await runtimeManager.prepareEndpoint();
 
   process.env.KALANODE_DESKTOP_APP = '1';
@@ -287,6 +342,7 @@ if (hasSingleInstance) {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  kaggleManager?.stop();
   runtimeManager?.stop();
   if (webServer) webServer.close();
 });
