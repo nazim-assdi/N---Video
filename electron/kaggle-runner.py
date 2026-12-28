@@ -2,6 +2,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -248,6 +249,7 @@ def run_train_lora(job_config_path):
         json.dumps(dataset_metadata, indent=2), encoding="utf-8"
     )
 
+    check_gpu_quota(api)
     emit("uploading", 12, "Uploading your clips to a new PRIVATE Kaggle dataset...")
     dataset_response = api.dataset_create_new(
         str(dataset_dir),
@@ -291,7 +293,6 @@ def run_train_lora(job_config_path):
     }
     (kernel_dir / "kernel-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
-    check_gpu_quota(api)
     emit("uploading", 30, "Submitting a private Wan 2.1 1.3B LoRA training job to Kaggle T4 ×2...")
     pushed = api.kernels_push(str(kernel_dir), acc="NvidiaTeslaT4")
     verify_gpu_metadata(api, kernel_id, work_root)
@@ -303,6 +304,7 @@ def run_train_lora(job_config_path):
     last_status = ""
     last_log_check = 0.0
     last_log_text = ""
+    last_kernel_progress = 42
     while time.time() < deadline:
         status_response = api.kernels_status(kernel_id)
         status = status_name(getattr(status_response, "status", ""))
@@ -324,6 +326,13 @@ def run_train_lora(job_config_path):
                 log_text = str(logs or "")
                 if log_text and log_text != last_log_text:
                     last_log_text = log_text[-18000:]
+                    progress_matches = re.findall(r"KALANODE_PROGRESS:(\\d+)\\|([^\\r\\n]+)", log_text)
+                    if progress_matches:
+                        try:
+                            last_kernel_progress = max(last_kernel_progress, min(96, int(progress_matches[-1][0])))
+                            emit("running", last_kernel_progress, progress_matches[-1][1][:220])
+                        except (TypeError, ValueError):
+                            pass
                     if "OUT_OF_MEMORY" in log_text.upper() or "CUDA OUT OF MEMORY" in log_text.upper():
                         emit("running", 48, "The training process reported a GPU memory warning. Checking the final Kaggle status...")
             except Exception:
