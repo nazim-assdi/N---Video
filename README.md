@@ -22,6 +22,12 @@ KalaNode checks for NVIDIA support. On a supported NVIDIA PC it starts the NVIDI
 
 CPU-only image generation is much slower than GPU generation. On a PC with 8 GB RAM and integrated graphics, begin with 512px images and 20 sampling steps. Large images or heavy models may run out of memory or take a long time. This setup does not turn an integrated GPU into a dedicated AI accelerator.
 
+## Free Wan 2.1 generation with Kaggle
+
+A separate Kaggle notebook can run the official ComfyUI Wan 2.1 1.3B Text-to-Video workflow interactively. It generates an MP4 inside the notebook session; it is not a public or persistent ComfyUI API server. Free Kaggle sessions are temporary and GPU quota/availability may vary. Do not expose the notebook's ComfyUI port with a public tunnel or use it as a long-running inference API.
+
+After downloading the MP4 from Kaggle, open KalaNode **Gallery → Import Video** to add it to the local Gallery. The importer accepts MP4/WebM files up to 100 MB. Free notebook workflow is T2V 1.3B only; the 14B I2V full-precision model is not included.
+
 ## Remote Wan 2.1 video generation
 
 Video Studio can submit real Wan 2.1 Text-to-Video and Image-to-Video workflows to a separately hosted ComfyUI server with a GPU. KalaNode does not provide or pay for that GPU server; a reachable Remote GPU endpoint is required.
