@@ -2,7 +2,7 @@ name: Build KalaNode Windows Installer
 
 on:
   push:
-    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import]
+    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app]
     paths:
       - 'src/**'
       - 'server/**'
@@ -32,6 +32,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Setup Python for cloud runner syntax checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
       - name: Install app and installer dependencies
         run: npm install
@@ -41,6 +45,8 @@ jobs:
           node --check electron/main.cjs
           node --check electron/preload.cjs
           node --check electron/runtime-manager.cjs
+          node --check electron/kaggle-manager.cjs
+          python -m py_compile electron/kaggle-runner.py electron/kaggle-kernel.py
 
       - name: Unit tests
         run: npm run test
