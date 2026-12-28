@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, safeStorage, session } = require('electron');
 const express = require('express');
 const http = require('node:http');
 const path = require('node:path');
@@ -249,6 +249,19 @@ async function startDesktopApp() {
     dialog.showErrorBox('Unsupported Windows build', 'This installer currently supports 64-bit Windows only.');
     app.quit();
     return;
+  }
+
+  // Electron keeps the same loopback origin between app releases. Clear only
+  // service-worker state and CacheStorage before loading the packaged UI so an
+  // older PWA bundle cannot hide newer navigation or features. IndexedDB (Gallery,
+  // workflows and settings) is deliberately preserved.
+  try {
+    await session.defaultSession.clearStorageData({
+      storages: ['serviceworkers', 'cachestorage'],
+    });
+    await session.defaultSession.clearCache();
+  } catch (error) {
+    console.warn('Could not clear stale desktop web caches:', error);
   }
 
   const userData = app.getPath('userData');
