@@ -89,6 +89,18 @@ class KaggleManager {
     });
   }
 
+  prepareRunnerScripts() {
+    const directory = path.join(this.userData, 'KaggleCLI', 'scripts');
+    fs.mkdirSync(directory, { recursive: true });
+    for (const name of ['kaggle-runner.py', 'kaggle-kernel.py']) {
+      const source = path.join(__dirname, name);
+      const destination = path.join(directory, name);
+      if (!fs.existsSync(source)) throw new Error('The bundled Kaggle helper is missing: ' + name);
+      fs.copyFileSync(source, destination);
+    }
+    return path.join(directory, 'kaggle-runner.py');
+  }
+
   async ensureKaggleInstalled() {
     const python = this.getPythonPath();
     const packageMarker = path.join(this.packagesDirectory, 'kaggle', '__init__.py');
@@ -139,7 +151,7 @@ class KaggleManager {
         PYTHONUTF8: '1',
         PYTHONIOENCODING: 'utf-8',
       };
-      const runner = path.join(__dirname, 'kaggle-runner.py');
+      const runner = this.prepareRunnerScripts();
       const args = [runner, '--action', action];
       if (jobConfigPath) args.push('--job-config', jobConfigPath);
       return await this.runChild(python, args, {
@@ -230,6 +242,12 @@ class KaggleManager {
       }
       this.emit('saving', 97, 'Video received. Adding it to your KalaNode Gallery...');
       const bytes = fs.readFileSync(payload.outputPath);
+      try {
+        const runnerOutputDirectory = path.dirname(payload.outputPath);
+        if (path.basename(runnerOutputDirectory).startsWith('kalanode-kaggle-job-')) {
+          fs.rmSync(runnerOutputDirectory, { recursive: true, force: true });
+        }
+      } catch { /* Best-effort cleanup of the temporary downloaded MP4. */ }
       return {
         dataUrl: 'data:video/mp4;base64,' + bytes.toString('base64'),
         filename: 'KalaNode-Wan22.mp4',
