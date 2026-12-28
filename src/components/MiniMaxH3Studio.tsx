@@ -327,7 +327,7 @@ export const MiniMaxH3Studio: React.FC<MiniMaxH3StudioProps> = ({ galleryAssets 
           <div className="flex items-start gap-2">
             <AudioLines className="mt-0.5 h-4 w-4 shrink-0 text-[#AEB8C6]" />
             <p className="text-xs leading-5 text-[#929DAD]">
-              Turbo trade-off: community guides report that 4-step adapters are fastest, but very fast motion and audio can degrade; 6–8 steps is a more balanced starting point. Do not stack multiple distillation adapters unless their project explicitly says the combination is supported.
+              Turbo trade-off: 4-step adapters are fastest, but can soften audio or smear fast motion. For Reference-to-Video, aggressive 4-step Turbo can weaken identity and pose matching; start without Turbo for the closest reference match, or test 6–8 steps with the adapter's recommended strength. Do not stack distillation adapters unless the workflow explicitly supports it.
             </p>
           </div>
         </section>
