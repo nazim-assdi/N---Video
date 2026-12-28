@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Wan21LoraTrainer } from './Wan21LoraTrainer';
 import {
   AudioLines,
   Check,
@@ -17,6 +18,8 @@ import type { MediaAsset } from '../types/studio';
 
 interface MiniMaxH3StudioProps {
   galleryAssets: MediaAsset[];
+  onAssetCreated: (asset: MediaAsset) => void;
+  onOpenKaggle: () => void;
 }
 
 type H3Workflow = 'ref2va' | 'fl2va';
@@ -66,7 +69,7 @@ function buildReferenceBrief(prompt: string, workflow: H3Workflow, selectedAsset
   ].join('\n');
 }
 
-export const MiniMaxH3Studio: React.FC<MiniMaxH3StudioProps> = ({ galleryAssets }) => {
+export const MiniMaxH3Studio: React.FC<MiniMaxH3StudioProps> = ({ galleryAssets, onAssetCreated, onOpenKaggle }) => {
   const [workflow, setWorkflow] = useState<H3Workflow>('ref2va');
   const [prompt, setPrompt] = useState('Keep the same character identity and clothing from the reference. Show the character crossing a rain-soaked old city street at blue hour. A slow cinematic tracking shot, natural body movement, subtle cloth motion, realistic wet reflections, expressive but restrained performance. Generate synchronized ambient rain, footsteps and distant city sound.');
   const [selectedAssets, setSelectedAssets] = useState<string[]>([]);
@@ -304,6 +307,12 @@ export const MiniMaxH3Studio: React.FC<MiniMaxH3StudioProps> = ({ galleryAssets 
             </section>
           </div>
         </div>
+
+        <Wan21LoraTrainer
+          galleryAssets={galleryAssets}
+          onAssetCreated={onAssetCreated}
+          onOpenKaggle={onOpenKaggle}
+        />
 
         <section className="grid gap-3 md:grid-cols-3">
           <a href="https://hailuoai.video/" target="_blank" rel="noreferrer" className="rounded-xl border border-[#2A303B] bg-[#15181E] p-4 hover:border-[#9C6A28]">

@@ -136,6 +136,31 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('kaggle:train-wan-lora', async (_event, payload = {}) => {
+    try {
+      if (!kaggleManager) throw new Error('Kaggle connector is not ready.');
+      const credentials = readKaggleCredentials();
+      if (!credentials) throw new Error('Import your Kaggle API credentials (kaggle.json) in Kaggle Cloud first.');
+      return await kaggleManager.trainWanLora(credentials, payload);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Wan 2.1 LoRA training failed.';
+      sendKaggleState({ phase: 'error', progress: 0, message, busy: false });
+      throw new Error(message);
+    }
+  });
+
+  ipcMain.handle('kaggle:open-lora-folder', async () => {
+    try {
+      const folder = path.join(app.getPath('userData'), 'KaggleLoRAs');
+      fs.mkdirSync(folder, { recursive: true });
+      const error = await shell.openPath(folder);
+      if (error) throw new Error(error);
+      return { ok: true, path: folder };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Could not open the LoRA folder.' };
+    }
+  });
+
   ipcMain.handle('media:save-file', async (_event, payload = {}) => {
     try {
       const mimeType = String(payload.mimeType || '').split(';')[0].trim().toLowerCase();

@@ -8,6 +8,12 @@ const { spawn } = require('node:child_process');
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const JOB_TIMEOUT_MS = 11 * 60 * 60 * 1000;
+const MAX_LORA_CLIPS = 12;
+const MIN_LORA_CLIPS = 3;
+const MAX_LORA_CLIP_BYTES = 25 * 1024 * 1024;
+const MAX_LORA_TOTAL_BYTES = 100 * 1024 * 1024;
+const MAX_LORA_FILE_BYTES = 512 * 1024 * 1024;
+const MAX_LORA_PREVIEW_BYTES = 20 * 1024 * 1024;
 const MIN_KAGGLE_CLI_VERSION = '2.2.6';
 
 function isVersionAtLeast(actual, minimum) {
@@ -21,6 +27,67 @@ function isVersionAtLeast(actual, minimum) {
     if (a < b) return false;
   }
   return true;
+}
+
+function sanitizeLoraName(value) {
+  const slug = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36)
+    .replace(/-+$/g, '');
+  if (slug.length < 3) throw new Error('LoRA name must contain at least 3 letters or numbers.');
+  return slug;
+}
+
+function validateWanLoraOptions(options = {}) {
+  const name = sanitizeLoraName(options.name);
+  const triggerToken = String(options.triggerToken || '').trim();
+  if (!/^[A-Za-z0-9_]{2,48}$/.test(triggerToken)) {
+    throw new Error('Trigger token must be 2–48 letters, numbers or underscores.');
+  }
+  const previewPrompt = typeof options.previewPrompt === 'string' ? options.previewPrompt.trim() : '';
+  if (previewPrompt.length < 8 || previewPrompt.length > 900) {
+    throw new Error('Enter a preview prompt between 8 and 900 characters.');
+  }
+  const epochs = Number(options.epochs);
+  if (![4, 6, 8].includes(epochs)) throw new Error('Choose 4, 6 or 8 training epochs.');
+  const rank = Number(options.rank);
+  if (![8, 16, 32].includes(rank)) throw new Error('Choose a LoRA rank of 8, 16 or 32.');
+  if (!Array.isArray(options.clips) || options.clips.length < MIN_LORA_CLIPS || options.clips.length > MAX_LORA_CLIPS) {
+    throw new Error('Choose 3–12 video clips for LoRA training.');
+  }
+
+  let totalBytes = 0;
+  const clips = options.clips.map((clip, index) => {
+    const dataUrl = typeof clip?.dataUrl === 'string' ? clip.dataUrl : '';
+    const match = dataUrl.match(/^data:video\/(mp4|webm);base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) throw new Error('Clip ' + (index + 1) + ' is not a supported MP4 or WebM video.');
+    const base64 = match[2];
+    const estimatedBytes = Math.floor(base64.length * 3 / 4);
+    if (!estimatedBytes || estimatedBytes > MAX_LORA_CLIP_BYTES) {
+      throw new Error('Each training clip must be under 25 MB. Compress clip ' + (index + 1) + ' and retry.');
+    }
+    const bytes = Buffer.from(base64, 'base64');
+    if (!bytes.length || bytes.length > MAX_LORA_CLIP_BYTES) {
+      throw new Error('Clip ' + (index + 1) + ' is empty or exceeds the 25 MB limit.');
+    }
+    totalBytes += bytes.length;
+    if (totalBytes > MAX_LORA_TOTAL_BYTES) {
+      throw new Error('All training clips together must be under 100 MB. Remove or compress some clips.');
+    }
+    const caption = typeof clip.caption === 'string' ? clip.caption.trim() : '';
+    if (caption.length < 4 || caption.length > 700) {
+      throw new Error('Add a caption of 4–700 characters for clip ' + (index + 1) + '.');
+    }
+    const filename = 'clip-' + String(index + 1).padStart(2, '0') + (match[1].toLowerCase() === 'webm' ? '.webm' : '.mp4');
+    return { filename, caption, bytes };
+  });
+  if (totalBytes > MAX_LORA_TOTAL_BYTES) {
+    throw new Error('All training clips together must be under 100 MB. Remove or compress some clips.');
+  }
+  return { name, triggerToken, previewPrompt, epochs, rank, clips, totalBytes };
 }
 
 class KaggleManager {
@@ -106,7 +173,7 @@ class KaggleManager {
   prepareRunnerScripts() {
     const directory = path.join(this.userData, 'KaggleCLI', 'scripts');
     fs.mkdirSync(directory, { recursive: true });
-    for (const name of ['kaggle-runner.py', 'kaggle-kernel.py']) {
+    for (const name of ['kaggle-runner.py', 'kaggle-kernel.py', 'kaggle-lora-kernel.py']) {
       const source = path.join(__dirname, name);
       const destination = path.join(directory, name);
       if (!fs.existsSync(source)) throw new Error('The bundled Kaggle helper is missing: ' + name);
@@ -198,7 +265,7 @@ class KaggleManager {
       if (jobConfigPath) args.push('--job-config', jobConfigPath);
       return await this.runChild(python, args, {
         env,
-        timeoutMs: action === 'generate' ? JOB_TIMEOUT_MS : 2 * 60 * 1000,
+        timeoutMs: action === 'generate' || action === 'train-lora' ? JOB_TIMEOUT_MS : 2 * 60 * 1000,
       });
     } finally {
       fs.rmSync(authDirectory, { recursive: true, force: true });
@@ -311,6 +378,91 @@ class KaggleManager {
     }
   }
 
+  async trainWanLora(credentials, options = {}) {
+    if (this.busy) throw new Error('A Kaggle render or LoRA training job is already running.');
+    const safe = this.validateCredentials(credentials);
+    const training = validateWanLoraOptions(options);
+    this.busy = true;
+    let jobDirectory = null;
+    try {
+      const suffix = Date.now().toString(36);
+      const datasetSlug = 'kalanode-wan21-lora-' + suffix;
+      const kernelSlug = 'kalanode-wan21-lora-' + suffix;
+      jobDirectory = path.join(this.userData, 'KaggleJobs', 'wan21-lora-' + suffix);
+      const clipsDirectory = path.join(jobDirectory, 'clips');
+      fs.mkdirSync(clipsDirectory, { recursive: true });
+      training.clips.forEach((clip) => {
+        fs.writeFileSync(path.join(clipsDirectory, clip.filename), clip.bytes, { mode: 0o600 });
+        fs.writeFileSync(path.join(clipsDirectory, path.parse(clip.filename).name + '.txt'), clip.caption, { encoding: 'utf8', mode: 0o600 });
+      });
+      const job = {
+        datasetSlug,
+        kernelSlug,
+        name: training.name,
+        triggerToken: training.triggerToken,
+        previewPrompt: training.previewPrompt,
+        epochs: training.epochs,
+        rank: training.rank,
+        clipCount: training.clips.length,
+      };
+      const jobConfigPath = path.join(jobDirectory, 'job.json');
+      fs.writeFileSync(jobConfigPath, JSON.stringify(job), { encoding: 'utf8', mode: 0o600 });
+      this.emit('preparing', 5, 'Preparing a private Kaggle dataset with your video clips...');
+      const result = await this.withAuth(safe, 'train-lora', jobConfigPath);
+      const payload = this.parseResult(result.stdout);
+      if (!payload.loraPath || !fs.existsSync(payload.loraPath)) {
+        throw new Error('Kaggle finished without returning a Wan 2.1 LoRA file.');
+      }
+      const loraStat = fs.statSync(payload.loraPath);
+      if (!loraStat.size || loraStat.size > MAX_LORA_FILE_BYTES || !payload.loraPath.toLowerCase().endsWith('.safetensors')) {
+        throw new Error('The trained LoRA file is empty, invalid or larger than the 512 MB limit.');
+      }
+      const loraDirectory = path.join(this.userData, 'KaggleLoRAs');
+      fs.mkdirSync(loraDirectory, { recursive: true });
+      const loraFileName = training.name + '-' + suffix + '.safetensors';
+      const loraDestination = path.join(loraDirectory, loraFileName);
+      fs.copyFileSync(payload.loraPath, loraDestination);
+      const metadata = {
+        name: training.name,
+        baseModel: 'Wan 2.1 T2V 1.3B',
+        triggerToken: training.triggerToken,
+        rank: training.rank,
+        epochs: training.epochs,
+        clipCount: training.clips.length,
+        trainedAt: new Date().toISOString(),
+        kaggleDataset: payload.datasetId || '',
+        kernelUrl: payload.kernelUrl || '',
+      };
+      fs.writeFileSync(path.join(loraDirectory, training.name + '-' + suffix + '.json'), JSON.stringify(metadata, null, 2), { encoding: 'utf8', mode: 0o600 });
+
+      let previewDataUrl = '';
+      if (payload.previewPath && fs.existsSync(payload.previewPath)) {
+        const previewStat = fs.statSync(payload.previewPath);
+        if (previewStat.size > 0 && previewStat.size <= MAX_LORA_PREVIEW_BYTES) {
+          previewDataUrl = 'data:video/mp4;base64,' + fs.readFileSync(payload.previewPath).toString('base64');
+        } else {
+          this.emit('saving', 96, 'LoRA saved. Preview video exceeded the Gallery preview size limit.');
+        }
+      }
+      this.emit('saving', 98, 'Wan 2.1 LoRA saved to KalaNode local storage.');
+      return {
+        ok: true,
+        loraFileName,
+        loraPath: loraDestination,
+        previewDataUrl,
+        kernelUrl: payload.kernelUrl || '',
+        datasetId: payload.datasetId || '',
+        triggerToken: training.triggerToken,
+        rank: training.rank,
+        epochs: training.epochs,
+      };
+    } finally {
+      this.busy = false;
+      if (jobDirectory) fs.rmSync(jobDirectory, { recursive: true, force: true });
+      this.emit('idle', 0, 'Ready for the next Kaggle job.');
+    }
+  }
+
   stop() {
     if (this.activeChild && !this.activeChild.killed) {
       this.activeChild.kill();
@@ -319,4 +471,4 @@ class KaggleManager {
   }
 }
 
-module.exports = { KaggleManager, isVersionAtLeast };
+module.exports = { KaggleManager, isVersionAtLeast, sanitizeLoraName, validateWanLoraOptions };

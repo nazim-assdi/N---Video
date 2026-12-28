@@ -52,6 +52,24 @@ declare global {
         seed: number;
         sourceImageDataUrl?: string;
       }) => Promise<KaggleGeneratedVideo>;
+      kaggleTrainWanLora: (payload: {
+        name: string;
+        triggerToken: string;
+        epochs: number;
+        rank: number;
+        previewPrompt: string;
+        clips: Array<{ filename: string; caption: string; dataUrl: string }>;
+      }) => Promise<{
+        ok: boolean;
+        loraFileName: string;
+        previewDataUrl: string;
+        kernelUrl: string;
+        datasetId: string;
+        triggerToken: string;
+        rank: number;
+        epochs: number;
+      }>;
+      kaggleOpenLoraFolder: () => Promise<{ ok: boolean; error?: string; path?: string }>;
       onKaggleState: (callback: (state: KaggleCloudProgress) => void) => () => void;
     };
   }

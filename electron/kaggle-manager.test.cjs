@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { KaggleManager, isVersionAtLeast } = require('./kaggle-manager.cjs');
+const { KaggleManager, isVersionAtLeast, sanitizeLoraName, validateWanLoraOptions } = require('./kaggle-manager.cjs');
 
 function createManager() {
   return new KaggleManager('C:\\KalaNode-Test', () => null, () => undefined);
@@ -44,4 +44,70 @@ test('Kaggle CLI version guard rejects stale cached releases', () => {
   assert.equal(isVersionAtLeast('1.7.4', '2.2.6'), false);
   assert.equal(isVersionAtLeast('2.2.5', '2.2.6'), false);
   assert.equal(isVersionAtLeast('', '2.2.6'), false);
+});
+
+test('Wan LoRA names are normalized into safe file and dataset slugs', () => {
+  assert.equal(sanitizeLoraName(' My Character / Style! '), 'my-character-style');
+  assert.throws(() => sanitizeLoraName('@@'), /at least 3/);
+});
+
+test('Wan LoRA options accept private MP4 and WebM captions', () => {
+  const valid = validateWanLoraOptions({
+    name: 'My Character',
+    triggerToken: 'mychar_01',
+    epochs: 4,
+    rank: 16,
+    previewPrompt: 'mychar_01, walking through a quiet city at dusk',
+    clips: [
+      { dataUrl: 'data:video/mp4;base64,YWJjZGVm', caption: 'mychar walking slowly' },
+      { dataUrl: 'data:video/webm;base64,Z2hpamts', caption: 'mychar turning to camera' },
+      { dataUrl: 'data:video/mp4;base64,bW5vcHFy', caption: 'mychar smiling in sunlight' },
+    ],
+  });
+  assert.equal(valid.name, 'my-character');
+  assert.equal(valid.clips.length, 3);
+  assert.equal(valid.totalBytes, 18);
+});
+
+test('Wan LoRA options reject fewer than three clips and unsupported formats', () => {
+  const base = {
+    name: 'my-character',
+    triggerToken: 'mychar',
+    epochs: 4,
+    rank: 16,
+    previewPrompt: 'mychar walking through a park',
+  };
+  assert.throws(() => validateWanLoraOptions({ ...base, clips: [] }), /3–12 video clips/);
+  assert.throws(() => validateWanLoraOptions({
+    ...base,
+    clips: [
+      { dataUrl: 'data:video/avi;base64,YWJjZGVm', caption: 'first clip' },
+      { dataUrl: 'data:video/mp4;base64,YWJjZGVm', caption: 'second clip' },
+      { dataUrl: 'data:video/mp4;base64,YWJjZGVm', caption: 'third clip' },
+    ],
+  }), /MP4 or WebM/);
+});
+
+test('Wan LoRA options reject incomplete training captions and invalid ranks', () => {
+  const base = {
+    name: 'my-character',
+    triggerToken: 'mychar',
+    epochs: 4,
+    rank: 64,
+    previewPrompt: 'mychar walking through a park',
+    clips: [
+      { dataUrl: 'data:video/mp4;base64,YWJjZGVm', caption: 'first clip' },
+      { dataUrl: 'data:video/mp4;base64,YWJjZGVm', caption: 'second clip' },
+      { dataUrl: 'data:video/mp4;base64,YWJjZGVm', caption: 'third clip' },
+    ],
+  };
+  assert.throws(() => validateWanLoraOptions(base), /rank of 8, 16 or 32/);
+  assert.throws(() => validateWanLoraOptions({
+    ...base,
+    rank: 16,
+    clips: [
+      { dataUrl: 'data:video/mp4;base64,YWJjZGVm', caption: '' },
+      ...base.clips.slice(1),
+    ],
+  }), /caption/);
 });
