@@ -52,21 +52,24 @@ def run_command(command, cwd=None, env=None):
         )
 
 
-def download_file(repo_id, filename, destination, cache_dir):
+def download_file(repo_id, filename, cache_dir):
     from huggingface_hub import hf_hub_download
 
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.is_file() and destination.stat().st_size > 1024 * 1024:
-        say("Model file already cached: " + destination.name)
-        return
     say("Downloading " + repo_id + "/" + filename + " (first run may use several GB).")
     cached = hf_hub_download(
         repo_id=repo_id,
         filename=filename,
         cache_dir=str(cache_dir),
     )
-    shutil.copy2(cached, destination)
-    say("Downloaded " + destination.name)
+    cached_path = Path(cached)
+    if not cached_path.is_file() or cached_path.stat().st_size < 1024 * 1024:
+        raise RuntimeError("The downloaded model file is missing or incomplete: " + filename)
+    say("Model ready in the Hugging Face cache: " + cached_path.name)
+    return cached_path
+
+
+def progress(percent, message):
+    print("KALANODE_PROGRESS:" + str(int(percent)) + "|" + str(message), flush=True)
 
 
 def main():
@@ -81,11 +84,10 @@ def main():
     job = JOB
     training_root = Path("/kaggle/temp/kalanode-wan21-lora")
     output_root = Path("/kaggle/working/kalanode-wan21-lora-output")
-    model_root = training_root / "models"
     cache_root = training_root / "hf-cache"
     tuner_root = training_root / "musubi-tuner"
     dataset_root = Path("/kaggle/input") / str(job["datasetSlug"])
-    for folder in (training_root, output_root, model_root, cache_root):
+    for folder in (training_root, output_root, cache_root):
         folder.mkdir(parents=True, exist_ok=True)
 
     videos = sorted(
@@ -116,12 +118,10 @@ def main():
     say("Installing Musubi Tuner dependencies without replacing Kaggle's preinstalled PyTorch.")
     run_command([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-e", "."], cwd=tuner_root)
 
-    dit_path = model_root / "wan2.1_t2v_1.3B_fp16.safetensors"
-    t5_path = model_root / "models_t5_umt5-xxl-enc-bf16.pth"
-    vae_path = model_root / "Wan2.1_VAE.pth"
-    download_file(WAN_DIT_REPO, WAN_DIT_FILE, dit_path, cache_root)
-    download_file(WAN_TEXT_REPO, WAN_TEXT_FILE, t5_path, cache_root)
-    download_file(WAN_TEXT_REPO, WAN_VAE_FILE, vae_path, cache_root)
+    progress(8, "Downloading Wan 2.1 1.3B base model, T5 and VAE.")
+    dit_path = download_file(WAN_DIT_REPO, WAN_DIT_FILE, cache_root)
+    t5_path = download_file(WAN_TEXT_REPO, WAN_TEXT_FILE, cache_root)
+    vae_path = download_file(WAN_TEXT_REPO, WAN_VAE_FILE, cache_root)
 
     dataset_config = training_root / "dataset.toml"
     dataset_config.write_text(
@@ -150,7 +150,7 @@ def main():
         if trigger.lower() not in caption.lower():
             caption_file.write_text(trigger + ", " + caption, encoding="utf-8")
 
-    say("Caching video latents (Wan 2.1 T2V 1.3B, 640×384, 33 frames).")
+    progress(22, "Caching Wan 2.1 video latents (640×384, 33 frames).")
     run_command([
         sys.executable, "src/musubi_tuner/wan_cache_latents.py",
         "--dataset_config", str(dataset_config),
@@ -159,7 +159,7 @@ def main():
         "--vae_cache_cpu",
     ], cwd=tuner_root)
 
-    say("Caching T5 text embeddings in FP8 to reduce GPU memory use.")
+    progress(30, "Caching captions with the Wan T5 encoder in low-memory FP8 mode.")
     run_command([
         sys.executable, "src/musubi_tuner/wan_cache_text_encoder_outputs.py",
         "--dataset_config", str(dataset_config),
@@ -204,7 +204,11 @@ def main():
         + ", " + str(job["epochs"]) + " epochs, "
         + str(len(videos)) + " clips. This may take a long time on free T4 GPUs."
     )
+    if gpu_count > 1:
+        train_command[2:2] = ["--multi_gpu", "--num_processes", str(min(gpu_count, 2))]
+    progress(42, "Training the Wan 2.1 LoRA. This phase can take a long time on free GPUs.")
     run_command(train_command, cwd=tuner_root)
+    progress(82, "LoRA training finished. Checking the saved adapter.")
 
     lora_files = sorted(
         (path for path in output_root.rglob("*.safetensors") if path.is_file()),
@@ -219,7 +223,7 @@ def main():
 
     preview_path = output_root / (output_name + "-preview.mp4")
     preview_prompt = str(job["previewPrompt"]).strip()
-    say("Training is complete. Rendering a short preview with the new LoRA.")
+    progress(88, "Rendering a short Wan 2.1 preview with the trained LoRA.")
     try:
         run_command([
             sys.executable, "src/musubi_tuner/wan_generate_video.py",
@@ -242,6 +246,7 @@ def main():
     except Exception as error:
         say("LoRA was trained, but the optional preview render failed: " + str(error)[-1800:])
 
+    progress(96, "LoRA and preview outputs are ready for download.")
     result = {
         "ok": True,
         "loraPath": str(lora_path),
