@@ -159,10 +159,36 @@ def build_workflow(job, uploaded_image_name):
     return graph
 
 
+def gpu_environment_diagnostic():
+    details = [
+        "PyTorch " + str(torch.__version__),
+        "CUDA build " + str(torch.version.cuda or "CPU-only"),
+        "CUDA_VISIBLE_DEVICES=" + str(os.environ.get("CUDA_VISIBLE_DEVICES", "<unset>")),
+    ]
+    try:
+        probe = subprocess.run(
+            ["nvidia-smi", "-L"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        output = (probe.stdout or probe.stderr or "").strip()
+        details.append("nvidia-smi: " + (output[:600] if output else "no NVIDIA device reported"))
+    except Exception as error:
+        details.append("nvidia-smi unavailable: " + str(error)[:180])
+    return "; ".join(details)
+
+
 def main():
     if not torch.cuda.is_available():
-        raise RuntimeError("Kaggle did not assign a CUDA GPU to this session. Enable GPU in the Kaggle run settings and retry.")
-    say("GPU detected: " + torch.cuda.get_device_name(0))
+        raise RuntimeError(
+            "Kaggle started this kernel without a usable CUDA GPU. "
+            "KalaNode requested GPU T4 ×2 (NvidiaTeslaT4). "
+            + gpu_environment_diagnostic()
+            + ". Check Kaggle GPU quota and account GPU eligibility; the render will not continue on CPU."
+        )
+    say("GPU detected: " + torch.cuda.get_device_name(0) + " (devices: " + str(torch.cuda.device_count()) + ")")
     say("Starting Wan 2.2 TI2V-5B setup.")
 
     temp_root = Path("/kaggle/temp")

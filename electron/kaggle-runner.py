@@ -49,6 +49,45 @@ def status_name(value):
     return numeric.get(text, text)
 
 
+def check_gpu_quota(api):
+    try:
+        quota = api.quota_view()
+    except Exception:
+        emit("preparing", 10, "Could not read Kaggle GPU quota; continuing with an explicit T4 GPU request.")
+        return
+    gpu_quota = getattr(quota, "gpu_quota", None)
+    if gpu_quota is None:
+        emit("preparing", 10, "Kaggle GPU quota details are not available; checking GPU allocation.")
+        return
+    total = getattr(gpu_quota, "total_time_allowed", None)
+    used = getattr(gpu_quota, "time_used", None)
+    if total is not None and used is not None:
+        remaining_seconds = max(0.0, total.total_seconds() - used.total_seconds())
+        remaining_hours = remaining_seconds / 3600.0
+        if remaining_seconds <= 0:
+            raise RuntimeError("Your Kaggle account has no GPU quota remaining for this quota period. Check Kaggle Settings → Quota and retry when GPU time is available.")
+        emit("preparing", 10, "Kaggle GPU quota available: approximately %.1f hours." % remaining_hours)
+
+
+def verify_gpu_metadata(api, kernel_id, work_root):
+    verify_dir = work_root / "verified-kernel-metadata"
+    verify_dir.mkdir(parents=True, exist_ok=True)
+    api.kernels_pull(kernel_id, str(verify_dir), metadata=True, quiet=True)
+    metadata_path = verify_dir / "kernel-metadata.json"
+    if not metadata_path.is_file():
+        raise RuntimeError("Kaggle accepted the render request, but KalaNode could not verify the saved GPU setting.")
+    saved = json.loads(metadata_path.read_text(encoding="utf-8"))
+    enabled = saved.get("enable_gpu") is True or str(saved.get("enable_gpu", "")).lower() == "true"
+    machine_shape = str(saved.get("machine_shape") or "").strip()
+    if not enabled or machine_shape != "NvidiaTeslaT4":
+        raise RuntimeError(
+            "Kaggle did not save the requested GPU accelerator. "
+            "KalaNode requested GPU T4 ×2 (NvidiaTeslaT4), but Kaggle returned "
+            + json.dumps({"enable_gpu": saved.get("enable_gpu"), "machine_shape": machine_shape})
+            + ". Check the Kaggle account's GPU access and retry."
+        )
+
+
 def run_check():
     api = create_api()
     username = ""
@@ -93,8 +132,8 @@ def run_generate(job_config_path):
         "language": "python",
         "kernel_type": "script",
         "is_private": True,
-        "enable_gpu": True,
-        "enable_internet": True,
+        "enable_gpu": "true",
+        "enable_internet": "true",
         "machine_shape": "NvidiaTeslaT4",
         "dataset_sources": [],
         "competition_sources": [],
@@ -103,12 +142,14 @@ def run_generate(job_config_path):
     }
     (kernel_dir / "kernel-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
-    emit("uploading", 15, "Submitting a private Wan 2.2 GPU job to Kaggle...")
+    check_gpu_quota(api)
+    emit("uploading", 15, "Submitting a private Wan 2.2 GPU T4 ×2 job to Kaggle...")
     pushed = api.kernels_push(str(kernel_dir), acc="NvidiaTeslaT4")
+    verify_gpu_metadata(api, kernel_id, work_root)
     version = getattr(pushed, "version_number", None) or getattr(pushed, "versionNumber", None)
     kernel_url = getattr(pushed, "url", "") or ("https://www.kaggle.com/code/" + kernel_id)
 
-    emit("queued", 23, "Kaggle accepted the job. Waiting for a free GPU...")
+    emit("queued", 23, "Kaggle saved GPU T4 ×2 settings. Waiting for the GPU session to start...")
     deadline = time.time() + 10.5 * 60 * 60
     last_status = ""
     while time.time() < deadline:
