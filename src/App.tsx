@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Play } from 'lucide-react';
+import { Cloud, Play } from 'lucide-react';
 import type {
   ComfyBridgeConfig,
   MediaAsset,
@@ -40,7 +40,6 @@ const NAV_ITEMS: { id: StudioView; label: string }[] = [
   { id: 'video', label: 'Video Studio' },
   { id: 'models', label: 'Models' },
   { id: 'gallery', label: 'Gallery' },
-  { id: 'kaggle', label: 'Kaggle Cloud' },
 ];
 
 export default function App() {
@@ -226,6 +225,15 @@ export default function App() {
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
+              onClick={() => setView('kaggle')}
+              aria-label="Open Kaggle Cloud"
+              className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'kaggle' ? 'border-[#E59A2B] bg-[#2A2419] text-[#F3BD6B]' : 'border-[#39414F] bg-[#1D2129] text-[#D8DEE7] hover:border-[#E59A2B] hover:text-[#F3BD6B]')}
+            >
+              <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+              Kaggle Cloud
+            </button>
+            <button
+              type="button"
               onClick={handlePrimaryHeaderAction}
               className="inline-flex items-center gap-1.5 rounded-md bg-[#E59A2B] px-4 py-2 text-xs font-semibold text-[#121212] transition-colors hover:bg-[#F0AB42] whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -245,6 +253,13 @@ export default function App() {
               {item.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setView('kaggle')}
+            className={'rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'kaggle' ? 'bg-[#1D2129] text-[#E59A2B]' : 'text-[#9CA6B4]')}
+          >
+            Kaggle Cloud
+          </button>
         </nav>
       </div>
 
