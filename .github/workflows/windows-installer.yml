@@ -2,7 +2,7 @@ name: Build KalaNode Windows Installer
 
 on:
   push:
-    branches: [main, feature/wan21-remote-gpu]
+    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import]
     paths:
       - 'src/**'
       - 'server/**'
