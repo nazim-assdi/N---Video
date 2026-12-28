@@ -307,6 +307,7 @@ export default function App() {
           <GalleryView
             assets={assets}
             onDeleteAsset={handleDeleteAsset}
+            onAssetCreated={handleAssetCreated}
             onAnimateImage={handleAnimateImage}
             onGoCreate={() => setView('image')}
           />
