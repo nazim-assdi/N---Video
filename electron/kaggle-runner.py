@@ -326,7 +326,7 @@ def run_train_lora(job_config_path):
                 log_text = str(logs or "")
                 if log_text and log_text != last_log_text:
                     last_log_text = log_text[-18000:]
-                    progress_matches = re.findall(r"KALANODE_PROGRESS:(\\d+)\\|([^\\r\\n]+)", log_text)
+                    progress_matches = re.findall(r"KALANODE_PROGRESS:(\d+)\|([^\r\n]+)", log_text)
                     if progress_matches:
                         try:
                             last_kernel_progress = max(last_kernel_progress, min(96, int(progress_matches[-1][0])))
