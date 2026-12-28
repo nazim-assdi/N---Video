@@ -2,7 +2,7 @@ name: Build KalaNode Windows Installer
 
 on:
   push:
-    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app]
+    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app, feature/minimax-h3-studio-1.0.8]
     paths:
       - 'src/**'
       - 'server/**'

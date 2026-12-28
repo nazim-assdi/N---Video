@@ -1,4 +1,4 @@
-export type StudioView = 'workflows' | 'image' | 'ai-render' | 'video' | 'models' | 'gallery' | 'kaggle';
+export type StudioView = 'workflows' | 'image' | 'ai-render' | 'video' | 'models' | 'gallery' | 'kaggle' | 'minimax-h3';
 
 export type SocketType = 'PROMPT' | 'MODEL' | 'IMAGE' | 'MOTION' | 'VIDEO' | 'GRADE';
 
