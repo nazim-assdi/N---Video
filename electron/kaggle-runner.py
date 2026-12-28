@@ -52,22 +52,21 @@ def status_name(value):
 def check_gpu_quota(api):
     try:
         quota = api.quota_view()
-        gpu_quota = getattr(quota, "gpu_quota", None)
-        if gpu_quota is None:
-            emit("preparing", 10, "Kaggle GPU quota details are not available; checking GPU allocation.")
-            return
-        total = getattr(gpu_quota, "total_time_allowed", None)
-        used = getattr(gpu_quota, "time_used", None)
-        if total is not None and used is not None:
-            remaining_seconds = max(0.0, total.total_seconds() - used.total_seconds())
-            remaining_hours = remaining_seconds / 3600.0
-            if remaining_seconds <= 0:
-                raise RuntimeError("Your Kaggle account has no GPU quota remaining for this quota period. Check Kaggle Settings → Quota and retry when GPU time is available.")
-            emit("preparing", 10, "Kaggle GPU quota available: approximately %.1f hours." % remaining_hours)
-    except RuntimeError:
-        raise
     except Exception:
         emit("preparing", 10, "Could not read Kaggle GPU quota; continuing with an explicit T4 GPU request.")
+        return
+    gpu_quota = getattr(quota, "gpu_quota", None)
+    if gpu_quota is None:
+        emit("preparing", 10, "Kaggle GPU quota details are not available; checking GPU allocation.")
+        return
+    total = getattr(gpu_quota, "total_time_allowed", None)
+    used = getattr(gpu_quota, "time_used", None)
+    if total is not None and used is not None:
+        remaining_seconds = max(0.0, total.total_seconds() - used.total_seconds())
+        remaining_hours = remaining_seconds / 3600.0
+        if remaining_seconds <= 0:
+            raise RuntimeError("Your Kaggle account has no GPU quota remaining for this quota period. Check Kaggle Settings → Quota and retry when GPU time is available.")
+        emit("preparing", 10, "Kaggle GPU quota available: approximately %.1f hours." % remaining_hours)
 
 
 def verify_gpu_metadata(api, kernel_id, work_root):
