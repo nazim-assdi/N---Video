@@ -8,6 +8,20 @@ const { spawn } = require('node:child_process');
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const JOB_TIMEOUT_MS = 11 * 60 * 60 * 1000;
+const MIN_KAGGLE_CLI_VERSION = '2.2.6';
+
+function isVersionAtLeast(actual, minimum) {
+  const parse = (value) => String(value || '').split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const left = parse(actual);
+  const right = parse(minimum);
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const a = left[index] || 0;
+    const b = right[index] || 0;
+    if (a > b) return true;
+    if (a < b) return false;
+  }
+  return true;
+}
 
 class KaggleManager {
   constructor(userData, getPythonRoot, onState) {
@@ -104,9 +118,31 @@ class KaggleManager {
   async ensureKaggleInstalled() {
     const python = this.getPythonPath();
     const packageMarker = path.join(this.packagesDirectory, 'kaggle', '__init__.py');
-    if (fs.existsSync(packageMarker)) return python;
+    const probeVersion = async () => {
+      if (!fs.existsSync(packageMarker)) return '';
+      try {
+        const probe = await this.runChild(python, [
+          '-c',
+          'import sys; from importlib.metadata import distributions; p=sys.argv[1]; d=next((x for x in distributions(path=[p]) if (x.metadata.get("Name") or "").lower()=="kaggle"),None); print(d.version if d else "")',
+          this.packagesDirectory,
+        ], {
+          timeoutMs: 45 * 1000,
+          env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+        });
+        return String(probe.stdout || '').trim().split(/\r?\n/).pop() || '';
+      } catch {
+        return '';
+      }
+    };
 
-    this.emit('installing', 4, 'Preparing the Kaggle connector inside KalaNode...');
+    const installedVersion = await probeVersion();
+    if (isVersionAtLeast(installedVersion, MIN_KAGGLE_CLI_VERSION)) return python;
+
+    this.emit('installing', 4, installedVersion
+      ? 'Updating the Kaggle connector to a GPU-capable release...'
+      : 'Preparing the current Kaggle connector inside KalaNode...');
+    // This package folder is isolated from ComfyUI. Replace it completely so
+    // stale Kaggle CLI modules cannot shadow the current accelerator API.
     fs.rmSync(this.packagesDirectory, { recursive: true, force: true });
     fs.mkdirSync(this.packagesDirectory, { recursive: true });
     const result = await this.runChild(python, [
@@ -114,8 +150,9 @@ class KaggleManager {
       '--disable-pip-version-check',
       '--no-warn-script-location',
       '--upgrade',
+      '--upgrade-strategy', 'eager',
       '--target', this.packagesDirectory,
-      'kaggle',
+      'kaggle>=2.2.6',
     ], {
       timeoutMs: 8 * 60 * 1000,
       env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
@@ -123,6 +160,11 @@ class KaggleManager {
     if (!fs.existsSync(packageMarker)) {
       throw new Error('Kaggle connector installation did not complete. ' + (result.stderr || result.stdout).slice(-1800));
     }
+    const updatedVersion = await probeVersion();
+    if (!isVersionAtLeast(updatedVersion, MIN_KAGGLE_CLI_VERSION)) {
+      throw new Error('KalaNode could not install a Kaggle CLI version with GPU accelerator support. Check your internet connection and retry.');
+    }
+    this.emit('ready', 6, 'Kaggle CLI ' + updatedVersion + ' is ready with GPU accelerator support.');
     return python;
   }
 
@@ -277,4 +319,4 @@ class KaggleManager {
   }
 }
 
-module.exports = { KaggleManager };
+module.exports = { KaggleManager, isVersionAtLeast };
