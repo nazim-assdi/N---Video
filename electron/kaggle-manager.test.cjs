@@ -25,7 +25,7 @@ test('Kaggle credentials reject incomplete or malformed values', () => {
 
 test('Kaggle runner result parser reads the structured final event', () => {
   const manager = createManager();
-  const parsed = manager.parseResult('progress line\\nKALANODE_RESULT:{"ok":true,"username":"my-user"}\\n');
+  const parsed = manager.parseResult('progress line\nKALANODE_RESULT:{"ok":true,"username":"my-user"}\n');
   assert.deepEqual(parsed, { ok: true, username: 'my-user' });
 });
 
