@@ -42,6 +42,7 @@ const NAV_ITEMS: { id: StudioView; label: string }[] = [
   { id: 'models', label: 'Models' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'minimax-h3', label: 'MiniMax H3' },
+];
 
 export default function App() {
   const [view, setView] = useState<StudioView>(() => window.kalaNode ? 'ai-render' : 'workflows');
