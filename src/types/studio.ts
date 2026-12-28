@@ -1,4 +1,4 @@
-export type StudioView = 'workflows' | 'image' | 'ai-render' | 'video' | 'models' | 'gallery';
+export type StudioView = 'workflows' | 'image' | 'ai-render' | 'video' | 'models' | 'gallery' | 'kaggle';
 
 export type SocketType = 'PROMPT' | 'MODEL' | 'IMAGE' | 'MOTION' | 'VIDEO' | 'GRADE';
 
@@ -142,7 +142,7 @@ export interface MediaAsset {
   dataUrl: string;
   blob?: Blob;
   posterUrl?: string;
-  source: 'starter' | 'offline-synth' | 'workflow' | 'uploaded' | 'comfyui';
+  source: 'starter' | 'offline-synth' | 'workflow' | 'uploaded' | 'comfyui' | 'kaggle';
 }
 
 export interface ModelPack {
