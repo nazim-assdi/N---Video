@@ -1,5 +1,23 @@
 export {};
 
+interface KaggleCloudProgress {
+  phase: string;
+  progress: number;
+  message: string;
+  busy?: boolean;
+}
+
+interface KaggleGeneratedVideo {
+  dataUrl: string;
+  filename: string;
+  width: number;
+  height: number;
+  frames: number;
+  seed: number;
+  durationSec: number;
+  kernelUrl: string;
+}
+
 declare global {
   interface KalaNodeRuntimeState {
     phase: 'checking' | 'download-comfy' | 'extract-comfy' | 'download-model' | 'starting' | 'ready' | 'error';
@@ -14,14 +32,25 @@ declare global {
 
   interface Window {
     kalaNode?: {
-      getSecret: (key: 'wanRemoteToken') => Promise<{ value?: string; error?: string }>;
-      setSecret: (key: 'wanRemoteToken', value: string) => Promise<{ ok: boolean; error?: string }>;
-      deleteSecret: (key: 'wanRemoteToken') => Promise<{ ok: boolean; error?: string }>;
+      getSecret: (key: 'wanRemoteToken' | 'kaggleCredentials') => Promise<{ value?: string; error?: string }>;
+      setSecret: (key: 'wanRemoteToken' | 'kaggleCredentials', value: string) => Promise<{ ok: boolean; error?: string }>;
+      deleteSecret: (key: 'wanRemoteToken' | 'kaggleCredentials') => Promise<{ ok: boolean; error?: string }>;
       saveMediaFile: (payload: { fileName: string; mimeType: string; bytes: Uint8Array }) => Promise<{ canceled: boolean; savedPath?: string; folderPath?: string; error?: string }>;
       getRuntimeState: () => Promise<KalaNodeRuntimeState>;
       retryRuntimeSetup: () => Promise<{ ok: boolean; error?: string }>;
       chooseRuntimeFolder: () => Promise<{ canceled: boolean; path?: string; error?: string }>;
       onRuntimeState: (callback: (state: KalaNodeRuntimeState) => void) => () => void;
+      kaggleGetState: () => Promise<{ configured: boolean; username: string; error?: string }>;
+      kaggleConnect: () => Promise<{ ok: boolean; username: string }>;
+      kaggleGenerate: (payload: {
+        prompt: string;
+        negativePrompt: string;
+        mode: 'text-to-video' | 'image-to-video';
+        frames: number;
+        seed: number;
+        sourceImageDataUrl?: string;
+      }) => Promise<KaggleGeneratedVideo>;
+      onKaggleState: (callback: (state: KaggleCloudProgress) => void) => () => void;
     };
   }
 }
