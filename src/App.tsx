@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Cloud, Play } from 'lucide-react';
+import { Cloud, Play, Sparkles } from 'lucide-react';
 import type {
   ComfyBridgeConfig,
   MediaAsset,
@@ -31,6 +31,7 @@ import { VideoStudio } from './components/VideoStudio';
 import { ModelHub } from './components/ModelHub';
 import { GalleryView } from './components/GalleryView';
 import { KaggleCloudStudio } from './components/KaggleCloudStudio';
+import { MiniMaxH3Studio } from './components/MiniMaxH3Studio';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 
 const NAV_ITEMS: { id: StudioView; label: string }[] = [
@@ -40,7 +41,7 @@ const NAV_ITEMS: { id: StudioView; label: string }[] = [
   { id: 'video', label: 'Video Studio' },
   { id: 'models', label: 'Models' },
   { id: 'gallery', label: 'Gallery' },
-];
+  { id: 'minimax-h3', label: 'MiniMax H3' },
 
 export default function App() {
   const [view, setView] = useState<StudioView>(() => window.kalaNode ? 'ai-render' : 'workflows');
@@ -225,6 +226,15 @@ export default function App() {
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
+              onClick={() => setView('minimax-h3')}
+              aria-label="Open MiniMax H3 Studio"
+              className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'minimax-h3' ? 'border-[#E59A2B] bg-[#2A2419] text-[#F3BD6B]' : 'border-[#39414F] bg-[#1D2129] text-[#D8DEE7] hover:border-[#E59A2B] hover:text-[#F3BD6B]')}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              MiniMax H3
+            </button>
+            <button
+              type="button"
               onClick={() => setView('kaggle')}
               aria-label="Open Kaggle Cloud"
               className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ' + (view === 'kaggle' ? 'border-[#E59A2B] bg-[#2A2419] text-[#F3BD6B]' : 'border-[#39414F] bg-[#1D2129] text-[#D8DEE7] hover:border-[#E59A2B] hover:text-[#F3BD6B]')}
@@ -328,6 +338,10 @@ export default function App() {
             onAnimateImage={handleAnimateImage}
             onGoCreate={() => setView('image')}
           />
+        )}
+
+        {view === 'minimax-h3' && (
+          <MiniMaxH3Studio galleryAssets={assets} />
         )}
 
         {view === 'kaggle' && (
