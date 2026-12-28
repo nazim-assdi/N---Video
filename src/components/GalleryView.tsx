@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Download, Film, Search, Trash2, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Download, Film, Search, Trash2, Upload, X } from 'lucide-react';
 import type { MediaAsset } from '../types/studio';
 import { MediaThumb } from './MediaThumb';
 import { saveMediaToDisk } from '../utils/mediaDownload';
@@ -9,6 +9,7 @@ interface GalleryViewProps {
   onDeleteAsset: (id: string) => void;
   onAnimateImage: (imageUrl: string, prompt: string) => void;
   onGoCreate: () => void;
+  onAssetCreated: (asset: MediaAsset) => void;
 }
 
 export const GalleryView: React.FC<GalleryViewProps> = ({
@@ -16,12 +17,15 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   onDeleteAsset,
   onAnimateImage,
   onGoCreate,
+  onAssetCreated,
 }) => {
   const [filter, setFilter] = useState<'all' | 'image' | 'video'>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<MediaAsset | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
+  const [importingVideo, setImportingVideo] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const handleDownload = async (asset: MediaAsset) => {
     setDownloadingId(asset.id);
@@ -40,6 +44,77 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
     } finally {
       setDownloadingId(null);
     }
+  };
+
+  const handleImportVideo = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const extension = file.name.toLowerCase().split('.').pop();
+    const mimeType = file.type || (extension === 'mp4' ? 'video/mp4' : extension === 'webm' ? 'video/webm' : '');
+    if (!['video/mp4', 'video/webm'].includes(mimeType)) {
+      setDownloadMessage('Import an MP4 or WebM video file.');
+      return;
+    }
+    if (file.size > 100 * 1024 * 1024) {
+      setDownloadMessage('This import is larger than 100 MB. Export a smaller MP4 and try again.');
+      return;
+    }
+
+    setImportingVideo(true);
+    setDownloadMessage('Reading video metadata...');
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const width = video.videoWidth || 832;
+      const height = video.videoHeight || 480;
+      const durationSec = Number.isFinite(video.duration) ? video.duration : 0;
+      URL.revokeObjectURL(objectUrl);
+      const reader = new FileReader();
+      reader.onerror = () => {
+        setImportingVideo(false);
+        setDownloadMessage('Could not read this video file.');
+      };
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') {
+          setImportingVideo(false);
+          setDownloadMessage('The imported video could not be converted for Gallery.');
+          return;
+        }
+        const ratio = width / Math.max(1, height);
+        const aspectRatio: MediaAsset['aspectRatio'] = ratio > 1.55 ? '16:9' : ratio < 0.78 ? '9:16' : ratio > 0.92 && ratio < 1.08 ? '1:1' : '4:3';
+        const title = file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Imported Wan video';
+        const asset: MediaAsset = {
+          id: 'imported_' + Date.now(),
+          title,
+          type: 'video',
+          prompt: 'Imported video · Wan 2.1 Kaggle notebook',
+          createdAt: new Date().toISOString(),
+          aspectRatio,
+          width,
+          height,
+          durationSec,
+          seed: 0,
+          modelName: 'Wan 2.1 · Imported MP4',
+          dataUrl: reader.result,
+          blob: file,
+          source: 'uploaded',
+        };
+        onAssetCreated(asset);
+        setFilter('video');
+        setSearch('');
+        setImportingVideo(false);
+        setDownloadMessage('Video imported into Gallery.');
+      };
+      reader.readAsDataURL(file);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      setImportingVideo(false);
+      setDownloadMessage('This MP4/WebM video could not be opened.');
+    };
+    video.src = objectUrl;
   };
 
   const filtered = useMemo(() => {
@@ -77,6 +152,22 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
 
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <input
+          ref={importInputRef}
+          type="file"
+          accept="video/mp4,video/webm,.mp4,.webm"
+          className="hidden"
+          onChange={handleImportVideo}
+        />
+        <button
+          type="button"
+          onClick={() => importInputRef.current?.click()}
+          disabled={importingVideo}
+          className="inline-flex w-fit items-center gap-2 rounded-md border border-[#39414F] bg-[#1D2129] px-3 py-2 text-xs font-medium text-[#F2F4F7] hover:border-[#E59A2B] disabled:opacity-60"
+        >
+          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+          {importingVideo ? 'Importing...' : 'Import Video'}
+        </button>
         <div className="flex items-center gap-1 rounded-md border border-[#2A303B] bg-[#16191F] p-1 w-fit">
           {(['all', 'image', 'video'] as const).map((tab) => (
             <button
