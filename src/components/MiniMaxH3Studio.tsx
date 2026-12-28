@@ -167,6 +167,15 @@ export const MiniMaxH3Studio: React.FC<MiniMaxH3StudioProps> = ({ galleryAssets 
           </div>
         </section>
 
+        <section className="rounded-xl border border-[#2A303B] bg-[#15181E] p-4">
+          <div className="flex items-start gap-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#AEB8C6]" />
+            <p className="text-xs leading-5 text-[#929DAD]">
+              Local H3 weights are not installed by KalaNode. They require tens of gigabytes of model storage and much more memory and GPU capacity than this 8 GB RAM PC provides. The open-weight route is only for license-eligible regions and compatible cloud or local hardware; this page will not silently download a large model.
+            </p>
+          </div>
+        </section>
+
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.85fr)]">
           <section className="rounded-xl border border-[#2A303B] bg-[#15181E] p-4 md:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
