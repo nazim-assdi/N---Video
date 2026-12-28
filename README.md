@@ -22,11 +22,27 @@ KalaNode checks for NVIDIA support. On a supported NVIDIA PC it starts the NVIDI
 
 CPU-only image generation is much slower than GPU generation. On a PC with 8 GB RAM and integrated graphics, begin with 512px images and 20 sampling steps. Large images or heavy models may run out of memory or take a long time. This setup does not turn an integrated GPU into a dedicated AI accelerator.
 
-## Free Wan 2.1 generation with Kaggle
+## Integrated Kaggle Wan 2.2 Cloud rendering
 
-A separate Kaggle notebook can run the official ComfyUI Wan 2.1 1.3B Text-to-Video workflow interactively. It generates an MP4 inside the notebook session; it is not a public or persistent ComfyUI API server. Free Kaggle sessions are temporary and GPU quota/availability may vary. Do not expose the notebook's ComfyUI port with a public tunnel or use it as a long-running inference API.
+The Windows desktop app includes a **Kaggle Cloud** page. It submits a private Kaggle GPU kernel, waits for the run to finish, downloads the MP4, and adds the video directly to the local Gallery. No separate notebook, Kaggle CLI installation, public tunnel, or manual video import is needed.
 
-After downloading the MP4 from Kaggle, open KalaNode **Gallery → Import Video** to add it to the local Gallery. The importer accepts MP4/WebM files up to 100 MB. Free notebook workflow is T2V 1.3B only; the 14B I2V full-precision model is not included.
+### One-time Kaggle authorization
+
+1. Open **Kaggle Cloud** in KalaNode.
+2. Open the official [Kaggle API settings](https://www.kaggle.com/settings/api) and create/download your API credentials JSON.
+3. Choose **Import kaggle.json** once in KalaNode. The Windows app encrypts the username and API key using Windows secure storage. The key is not included in the Kaggle kernel code. Temporary local authentication files are deleted after each API operation.
+
+Kaggle account authorization is required; KalaNode cannot create or authorize a Kaggle account on your behalf. GPU availability and weekly accelerator quota remain controlled by Kaggle.
+
+### Wan 2.2 workflow
+
+- Uses the official Comfy-Org Wan 2.2 TI2V-5B diffusion model, Wan VAE and UMT5 text encoder.
+- Supports Text-to-Video and Image-to-Video from a local KalaNode Gallery image.
+- Runs a private Kaggle kernel with the NVIDIA T4 accelerator request and internet access enabled.
+- Uses 832×480, 24 FPS and 2–4 second clips by default.
+- Downloads the completed MP4 into KalaNode and stores it in Gallery automatically.
+
+The first run downloads roughly 17 GB of model weights from Hugging Face inside the temporary Kaggle session. Kaggle sessions are not persistent, so a later session may need to download those files again. Kaggle may queue or deny GPU sessions when quota or capacity is unavailable. This is an on-demand batch workflow, not a permanent API server; the app does not create a public ComfyUI endpoint or tunnel.
 
 ## Remote Wan 2.1 video generation
 
