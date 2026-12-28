@@ -174,8 +174,18 @@ def main():
 
     if not comfy_dir.exists():
         run_command(["git", "clone", "--depth", "1", "https://github.com/comfyanonymous/ComfyUI.git", str(comfy_dir)])
-    say("Installing ComfyUI dependencies (Kaggle's CUDA PyTorch is used when it satisfies the requirements).")
-    run_command([sys.executable, "-m", "pip", "install", "-q", "-r", str(comfy_dir / "requirements.txt")])
+    say("Installing ComfyUI dependencies while preserving Kaggle's preinstalled CUDA PyTorch.")
+    requirements = (comfy_dir / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    filtered_requirements = []
+    for requirement in requirements:
+        normalized = requirement.strip().lower()
+        package_name = normalized.split(";", 1)[0].split("[", 1)[0].split("=", 1)[0].split("<", 1)[0].split(">", 1)[0].strip()
+        if package_name in ("torch", "torchvision", "torchaudio"):
+            continue
+        filtered_requirements.append(requirement)
+    requirements_file = temp_root / "kalanode-comfy-requirements.txt"
+    requirements_file.write_text("\n".join(filtered_requirements) + "\n", encoding="utf-8")
+    run_command([sys.executable, "-m", "pip", "install", "-q", "-r", str(requirements_file)])
     run_command([sys.executable, "-m", "pip", "install", "-q", "huggingface_hub"])
 
     diffusion = comfy_dir / "models" / "diffusion_models" / "wan2.2_ti2v_5B_fp16.safetensors"
