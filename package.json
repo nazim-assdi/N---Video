@@ -1,7 +1,7 @@
 {
   "name": "kalanode-studio",
   "private": true,
-  "version": "1.0.8",
+  "version": "1.0.9",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -85,6 +85,6 @@
       "runAfterFinish": true
     }
   },
-  "description": "NTech KalaNode desktop creative studio with local image generation and integrated Kaggle Wan 2.2 cloud video rendering.",
+  "description": "NTech KalaNode creative studio with Kaggle Wan 2.2 cloud video generation and private Wan 2.1 1.3B LoRA training.",
   "author": "NTech"
 }
