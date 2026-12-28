@@ -4,7 +4,6 @@ import json
 import os
 import shutil
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -68,7 +67,8 @@ def run_generate(job_config_path):
     username = credentials["username"].strip()
     job = json.loads(Path(job_config_path).read_text(encoding="utf-8"))
 
-    work_root = Path(tempfile.mkdtemp(prefix="kalanode-kaggle-job-"))
+    work_root = Path(job_config_path).resolve().parent / "runner"
+    work_root.mkdir(parents=True, exist_ok=True)
     kernel_dir = work_root / "kernel"
     kernel_dir.mkdir(parents=True, exist_ok=True)
     output_dir = work_root / "output"
