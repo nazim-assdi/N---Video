@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { KaggleManager } = require('./kaggle-manager.cjs');
+const { KaggleManager, isVersionAtLeast } = require('./kaggle-manager.cjs');
 
 function createManager() {
   return new KaggleManager('C:\\KalaNode-Test', () => null, () => undefined);
@@ -32,4 +32,16 @@ test('Kaggle runner result parser reads the structured final event', () => {
 test('Kaggle runner result parser rejects missing result events', () => {
   const manager = createManager();
   assert.throws(() => manager.parseResult('only log output'), /without returning a result/);
+});
+
+test('Kaggle CLI version guard accepts the accelerator-capable minimum', () => {
+  assert.equal(isVersionAtLeast('2.2.6', '2.2.6'), true);
+  assert.equal(isVersionAtLeast('2.2.7', '2.2.6'), true);
+  assert.equal(isVersionAtLeast('2.3.0', '2.2.6'), true);
+});
+
+test('Kaggle CLI version guard rejects stale cached releases', () => {
+  assert.equal(isVersionAtLeast('1.7.4', '2.2.6'), false);
+  assert.equal(isVersionAtLeast('2.2.5', '2.2.6'), false);
+  assert.equal(isVersionAtLeast('', '2.2.6'), false);
 });
