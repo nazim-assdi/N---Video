@@ -30,6 +30,7 @@ import { ComfyUIStudio } from './components/ComfyUIStudio';
 import { VideoStudio } from './components/VideoStudio';
 import { ModelHub } from './components/ModelHub';
 import { GalleryView } from './components/GalleryView';
+import { KaggleCloudStudio } from './components/KaggleCloudStudio';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 
 const NAV_ITEMS: { id: StudioView; label: string }[] = [
@@ -39,6 +40,7 @@ const NAV_ITEMS: { id: StudioView; label: string }[] = [
   { id: 'video', label: 'Video Studio' },
   { id: 'models', label: 'Models' },
   { id: 'gallery', label: 'Gallery' },
+  { id: 'kaggle', label: 'Kaggle Cloud' },
 ];
 
 export default function App() {
@@ -310,6 +312,13 @@ export default function App() {
             onAssetCreated={handleAssetCreated}
             onAnimateImage={handleAnimateImage}
             onGoCreate={() => setView('image')}
+          />
+        )}
+
+        {view === 'kaggle' && (
+          <KaggleCloudStudio
+            galleryAssets={assets}
+            onAssetCreated={handleAssetCreated}
           />
         )}
       </main>
