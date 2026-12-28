@@ -38,6 +38,8 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
   const imageAssets = useMemo(() => galleryAssets.filter((asset) => asset.type === 'image'), [galleryAssets]);
   const [isDesktop, setIsDesktop] = useState(Boolean(window.kalaNode));
   const [configured, setConfigured] = useState(false);
+  const [runtimeReady, setRuntimeReady] = useState(false);
+  const [runtimeMessage, setRuntimeMessage] = useState('Preparing KalaNode AI Engine...');
   const [username, setUsername] = useState('');
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -47,6 +49,7 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
   const [negativePrompt, setNegativePrompt] = useState('blurry, flicker, duplicate subject, deformed body, extra limbs, text, watermark, oversaturated, low quality');
   const [selectedImageId, setSelectedImageId] = useState(imageAssets[0]?.id || '');
   const [frames, setFrames] = useState(49);
+  const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 2147483647));
   const [progress, setProgress] = useState<KaggleProgress>({
     phase: 'idle',
@@ -67,6 +70,13 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
       setConfigured(result.configured);
       setUsername(result.username || '');
     }).catch(() => undefined);
+    const updateRuntime = (state: KalaNodeRuntimeState) => {
+      if (!alive) return;
+      setRuntimeReady(state.ready);
+      setRuntimeMessage(state.ready ? 'KalaNode AI Engine ready' : state.message);
+    };
+    window.kalaNode.getRuntimeState().then(updateRuntime).catch(() => undefined);
+    const unsubscribeRuntime = window.kalaNode.onRuntimeState(updateRuntime);
     const unsubscribe = window.kalaNode.onKaggleState((state) => {
       if (!alive) return;
       setProgress(state);
@@ -74,17 +84,22 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
     return () => {
       alive = false;
       unsubscribe();
+      unsubscribeRuntime();
     };
   }, []);
 
   useEffect(() => {
-    if (!selectedImageId && imageAssets[0]) setSelectedImageId(imageAssets[0].id);
+    if (!imageAssets.some((asset) => asset.id === selectedImageId)) setSelectedImageId(imageAssets[0]?.id || '');
   }, [imageAssets, selectedImageId]);
 
   const selectedImage = imageAssets.find((asset) => asset.id === selectedImageId) || imageAssets[0] || null;
 
   const handleConnect = async () => {
     if (!window.kalaNode) return;
+    if (!runtimeReady) {
+      setError('KalaNode AI Engine is still preparing. Connect when its status becomes ready.');
+      return;
+    }
     setConnecting(true);
     setError('');
     try {
@@ -131,7 +146,8 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
         progress: 3,
         message: 'Credentials saved securely. Checking your Kaggle account...',
       });
-      await handleConnect();
+      if (runtimeReady) await handleConnect();
+      else setProgress({ phase: 'saved', progress: 0, message: 'Credentials saved securely. Connect Kaggle when the AI Engine is ready.' });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not import Kaggle credentials.');
     }
@@ -164,6 +180,7 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
         prompt: prompt.trim(),
         negativePrompt: negativePrompt.trim(),
         mode,
+        aspectRatio,
         frames,
         seed,
         sourceImageDataUrl,
@@ -174,7 +191,7 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
         type: 'video',
         prompt: prompt.trim(),
         createdAt: new Date().toISOString(),
-        aspectRatio: '16:9',
+        aspectRatio: result.aspectRatio,
         width: result.width,
         height: result.height,
         durationSec: result.durationSec,
@@ -254,11 +271,11 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
             <button
               type="button"
               onClick={() => void handleConnect()}
-              disabled={!configured || connecting || generating}
+              disabled={!configured || !runtimeReady || connecting || generating}
               className="inline-flex items-center gap-2 rounded-md bg-[#E59A2B] px-4 py-2 text-xs font-semibold text-[#121212] hover:bg-[#F0AB42] disabled:opacity-50"
             >
               {connecting ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-              {connecting ? 'Connecting...' : connected ? 'Reconnect' : 'Connect Kaggle'}
+              {connecting ? 'Connecting...' : !runtimeReady ? 'AI Engine preparing...' : connected ? 'Reconnect' : 'Connect Kaggle'}
             </button>
           </div>
         </div>
@@ -271,8 +288,9 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
           </a>
         </div>
         <p className="text-[11px] leading-relaxed text-[#788291]">
-          Download the legacy API credentials JSON from Kaggle Settings → API. The key is never sent to the video kernel; temporary local auth files are removed after each request.
+          Download the API credentials JSON from Kaggle Settings → API. Your key is only used for Kaggle API calls and is never added to the private video kernel. The prompt and selected reference image are sent to your private Kaggle kernel.
         </p>
+        <p className={'text-[11px] ' + (runtimeReady ? 'text-[#79C9A2]' : 'text-[#E5B15B]')}>{runtimeMessage}</p>
       </section>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
@@ -313,6 +331,13 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="kaggle-aspect" className="mb-1.5 block text-xs font-medium text-[#D8DEE7]">Video format</label>
+              <select id="kaggle-aspect" value={aspectRatio} onChange={(event) => setAspectRatio(event.target.value as '16:9' | '9:16')} className="w-full rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-2.5 text-xs text-[#F2F4F7]">
+                <option value="16:9">Landscape · 832 × 480</option>
+                <option value="9:16">Portrait · 480 × 832</option>
+              </select>
+            </div>
             <div>
               <label htmlFor="kaggle-duration" className="mb-1.5 block text-xs font-medium text-[#D8DEE7]">Clip length</label>
               <select id="kaggle-duration" value={frames} onChange={(event) => setFrames(Number(event.target.value))} className="w-full rounded-md border border-[#39414F] bg-[#0F1115] px-3 py-2.5 text-xs text-[#F2F4F7]">
@@ -358,7 +383,7 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
             <div className="space-y-2 text-xs text-[#9CA6B4]">
               <div className="flex justify-between gap-3"><span>Model</span><span className="text-[#D8DEE7]">Wan 2.2 TI2V-5B</span></div>
               <div className="flex justify-between gap-3"><span>Cloud GPU</span><span className="text-[#D8DEE7]">Kaggle NVIDIA T4</span></div>
-              <div className="flex justify-between gap-3"><span>Resolution</span><span className="text-[#D8DEE7]">832 × 480</span></div>
+              <div className="flex justify-between gap-3"><span>Resolution</span><span className="text-[#D8DEE7]">{aspectRatio === '9:16' ? '480 × 832' : '832 × 480'}</span></div>
               <div className="flex justify-between gap-3"><span>Frame rate</span><span className="text-[#D8DEE7]">24 FPS</span></div>
               <div className="flex justify-between gap-3"><span>Steps</span><span className="text-[#D8DEE7]">20</span></div>
             </div>
