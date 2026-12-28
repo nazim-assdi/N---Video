@@ -12,6 +12,7 @@ interface KaggleGeneratedVideo {
   filename: string;
   width: number;
   height: number;
+  aspectRatio: '16:9' | '9:16';
   frames: number;
   seed: number;
   durationSec: number;
@@ -46,6 +47,7 @@ declare global {
         prompt: string;
         negativePrompt: string;
         mode: 'text-to-video' | 'image-to-video';
+        aspectRatio: '16:9' | '9:16';
         frames: number;
         seed: number;
         sourceImageDataUrl?: string;
