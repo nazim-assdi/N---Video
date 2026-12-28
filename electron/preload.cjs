@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('kalaNode', {
   kaggleGetState: () => ipcRenderer.invoke('kaggle:get-state'),
   kaggleConnect: () => ipcRenderer.invoke('kaggle:connect'),
   kaggleGenerate: (payload) => ipcRenderer.invoke('kaggle:generate', payload),
+  kaggleTrainWanLora: (payload) => ipcRenderer.invoke('kaggle:train-wan-lora', payload),
+  kaggleOpenLoraFolder: () => ipcRenderer.invoke('kaggle:open-lora-folder'),
   onKaggleState: (callback) => {
     if (typeof callback !== 'function') return () => undefined;
     const listener = (_event, state) => callback(state);
