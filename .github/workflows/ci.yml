@@ -2,7 +2,7 @@ name: Validate KalaNode
 
 on:
   push:
-    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import]
+    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app]
   pull_request:
     branches: [main]
 
@@ -19,6 +19,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Setup Python for cloud runner syntax checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate Kaggle Python runners
+        run: python -m py_compile electron/kaggle-runner.py electron/kaggle-kernel.py
       - name: Install dependencies
         run: npm install
       - name: Run unit tests
