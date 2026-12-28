@@ -2,7 +2,7 @@ name: Build KalaNode Windows Installer
 
 on:
   push:
-    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app, feature/minimax-h3-studio-1.0.8]
+    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app, feature/minimax-h3-studio-1.0.8, feature/wan21-lora-training-1.0.9]
     paths:
       - 'src/**'
       - 'server/**'
@@ -46,7 +46,7 @@ jobs:
           node --check electron/preload.cjs
           node --check electron/runtime-manager.cjs
           node --check electron/kaggle-manager.cjs
-          python -m py_compile electron/kaggle-runner.py electron/kaggle-kernel.py
+          python -m py_compile electron/kaggle-runner.py electron/kaggle-kernel.py electron/kaggle-lora-kernel.py
 
       - name: Unit tests
         run: npm run test
