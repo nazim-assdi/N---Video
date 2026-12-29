@@ -69,7 +69,14 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
       if (!alive) return;
       setConfigured(result.configured);
       setUsername(result.username || '');
-    }).catch(() => undefined);
+      if (result.error) setError(result.error);
+      if (!result.configured) setConnected(false);
+    }).catch((cause) => {
+      if (!alive) return;
+      setConfigured(false);
+      setConnected(false);
+      setError(cause instanceof Error ? cause.message : 'Could not read saved Kaggle credentials.');
+    });
     const updateRuntime = (state: KalaNodeRuntimeState) => {
       if (!alive) return;
       setRuntimeReady(state.ready);
@@ -96,11 +103,17 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
 
   const handleConnect = async () => {
     if (!window.kalaNode) return;
+    if (!configured) {
+      setConnected(false);
+      setError('Import a valid kaggle.json file before connecting to Kaggle.');
+      return;
+    }
     if (!runtimeReady) {
       setError('KalaNode AI Engine is still preparing. Connect when its status becomes ready.');
       return;
     }
     setConnecting(true);
+    setConnected(false);
     setError('');
     try {
       const result = await window.kalaNode.kaggleConnect();
@@ -114,7 +127,9 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
       });
     } catch (cause) {
       setConnected(false);
-      setError(cause instanceof Error ? cause.message : 'Could not connect to Kaggle.');
+      const message = cause instanceof Error ? cause.message : 'Could not connect to Kaggle.';
+      if (/credentials|kaggle\.json/i.test(message)) setConfigured(false);
+      setError(message);
     } finally {
       setConnecting(false);
     }
@@ -133,21 +148,25 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
       }
       const usernameValue = parsed.username.trim();
       const keyValue = parsed.key.trim();
-      if (!usernameValue || !keyValue) throw new Error('The Kaggle username or API key is missing.');
+      if (!/^[a-zA-Z0-9_-]{2,80}$/.test(usernameValue)) {
+        throw new Error('The Kaggle username is missing or invalid in this kaggle.json file.');
+      }
+      if (keyValue.length < 8 || keyValue.length > 512) {
+        throw new Error('The Kaggle API key is missing or invalid in this kaggle.json file.');
+      }
       const saved = await window.kalaNode.setSecret('kaggleCredentials', JSON.stringify({
         username: usernameValue,
         key: keyValue,
       }));
       if (!saved.ok) throw new Error(saved.error || 'Could not store Kaggle credentials securely.');
       setConfigured(true);
+      setConnected(false);
       setUsername(usernameValue);
       setProgress({
-        phase: 'connecting',
-        progress: 3,
-        message: 'Credentials saved securely. Checking your Kaggle account...',
+        phase: 'saved',
+        progress: 0,
+        message: 'Credentials saved securely. Click Connect Kaggle to verify your account.',
       });
-      if (runtimeReady) await handleConnect();
-      else setProgress({ phase: 'saved', progress: 0, message: 'Credentials saved securely. Connect Kaggle when the AI Engine is ready.' });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not import Kaggle credentials.');
     }
@@ -254,7 +273,7 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
           <div>
             <h2 className="text-sm font-semibold text-[#F2F4F7]">Kaggle account</h2>
             <p className="mt-1 text-xs text-[#9CA6B4]">
-              {configured ? 'API credentials are stored encrypted on this Windows PC.' : 'Import your Kaggle API key once. KalaNode keeps it encrypted on this PC.'}
+              {configured ? 'Valid API credentials are stored encrypted on this Windows PC.' : 'Import a valid Kaggle API key first. KalaNode keeps it encrypted on this PC.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -281,7 +300,7 @@ export const KaggleCloudStudio: React.FC<KaggleCloudStudioProps> = ({
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className={connected ? 'text-[#79C9A2]' : 'text-[#9CA6B4]'}>
-            {connected ? 'Connected as ' + username : configured ? 'Credentials saved · Connection not verified this session' : 'Not connected'}
+            {connected ? 'Connected as ' + username : configured ? 'Credentials saved · Click Connect Kaggle to verify' : 'Kaggle credentials missing · Import kaggle.json first'}
           </span>
           <a href="https://www.kaggle.com/settings/api" target="_blank" rel="noreferrer" className="text-[#E59A2B] hover:underline">
             Get API credentials from Kaggle
