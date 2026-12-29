@@ -94,11 +94,21 @@ function registerIpc() {
     const encrypted = readSecretVault().kaggleCredentials;
     if (!encrypted) return null;
     if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows secure storage is not available on this PC.');
-    const parsed = JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, 'base64')));
-    if (!parsed || typeof parsed.username !== 'string' || typeof parsed.key !== 'string') {
-      throw new Error('The saved Kaggle credentials are invalid. Import kaggle.json again.');
+    let parsed;
+    try {
+      parsed = JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, 'base64')));
+    } catch {
+      throw new Error('The saved Kaggle credentials could not be read. Import kaggle.json again.');
     }
-    return { username: parsed.username, key: parsed.key };
+    if (!parsed || typeof parsed.username !== 'string' || typeof parsed.key !== 'string') {
+      throw new Error('The saved Kaggle credentials are missing. Import a valid kaggle.json file.');
+    }
+    const username = parsed.username.trim();
+    const key = parsed.key.trim();
+    if (!/^[a-zA-Z0-9_-]{2,80}$/.test(username) || key.length < 8 || key.length > 512) {
+      throw new Error('The saved Kaggle credentials are incomplete or invalid. Import a valid kaggle.json file again.');
+    }
+    return { username, key };
   };
 
   ipcMain.handle('kaggle:get-state', () => {

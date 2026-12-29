@@ -2,7 +2,7 @@ name: Validate KalaNode
 
 on:
   push:
-    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app, feature/wan21-lora-training-1.0.9]
+    branches: [main, feature/wan21-remote-gpu, feature/kaggle-wan21-import, feature/kaggle-wan22-app, feature/wan21-lora-training-1.0.9, feature/kaggle-credentials-guard-1.0.10]
   pull_request:
     branches: [main]
 

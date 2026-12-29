@@ -21,6 +21,16 @@ test('Kaggle credentials reject incomplete or malformed values', () => {
   assert.throws(() => manager.validateCredentials(null), /Import your Kaggle API credentials/);
   assert.throws(() => manager.validateCredentials({ username: 'bad user', key: 'secret-key-123' }), /credentials are invalid/);
   assert.throws(() => manager.validateCredentials({ username: 'my-user', key: 'short' }), /credentials are invalid/);
+  assert.throws(() => manager.validateCredentials({ username: 'my-user', key: 'x'.repeat(513) }), /credentials are invalid/);
+});
+
+test('Kaggle connection refuses to start when the saved config is missing or invalid', async () => {
+  const manager = createManager();
+  await assert.rejects(manager.connect(null), /Import your Kaggle API credentials/);
+  await assert.rejects(
+    manager.connect({ username: 'my-user', key: 'short' }),
+    /credentials are invalid/
+  );
 });
 
 test('Kaggle runner result parser reads the structured final event', () => {

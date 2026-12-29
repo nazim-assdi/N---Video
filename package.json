@@ -1,7 +1,7 @@
 {
   "name": "kalanode-studio",
   "private": true,
-  "version": "1.0.9",
+  "version": "1.0.10",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -85,6 +85,6 @@
       "runAfterFinish": true
     }
   },
-  "description": "NTech KalaNode creative studio with Kaggle Wan 2.2 cloud video generation and private Wan 2.1 1.3B LoRA training.",
+  "description": "NTech KalaNode creative studio with validated Kaggle credentials, Wan 2.2 cloud video generation and private Wan 2.1 1.3B LoRA training.",
   "author": "NTech"
 }
